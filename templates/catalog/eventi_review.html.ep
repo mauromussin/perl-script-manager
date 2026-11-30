@@ -3,7 +3,7 @@
 <h1>Verifica possibili calibrazioni</h1>
 <p>Prima dell'importazione, esaminare gli eventi con LMax tra 113 e 115 dB inclusi e durata arrotondata superiore a 10 secondi. Il criterio non dimostra che siano calibrazioni.</p>
 <p>Selezionare solo gli eventi da escludere. Gli altri saranno importati normalmente, salvo duplicati. Gli eventi gia presenti nel database non vengono rimossi.</p>
-<form method="post" action="<%= url_for 'procedure_run', code => $procedure->{code} %>">
+<form method="post" action="<%= app_url 'procedure_run', code => $procedure->{code} %>">
   <%= csrf_field %>
 % for my $name (qw(database airport)) {
 %   next unless defined $values->{$name};

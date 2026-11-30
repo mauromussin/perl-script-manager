@@ -12,7 +12,7 @@
   </ul>
 </div>
 % }
-<form method="get" action="<%= url_for 'procedure', code => $procedure->{code} %>" class="filters">
+<form method="get" action="<%= app_url 'procedure', code => $procedure->{code} %>" class="filters">
   <label for="eventi-database">Database MySQL</label>
   <input id="eventi-database" name="database" value="<%= $values->{database} // '' %>" required pattern="[A-Za-z0-9_]{1,64}" maxlength="64">
   <label for="eventi-airport">Aeroporto</label>
@@ -35,7 +35,7 @@
 % if ($previous && grep { defined $_->{file} && !$available{$_->{file}} } grep { ref $_ eq 'HASH' } @$previous) {
 <p class="alert" role="alert">Un file precedentemente selezionato e cambiato o non e piu disponibile: verificare la selezione.</p>
 % }
-<form method="post" action="<%= url_for 'procedure_run', code => $procedure->{code} %>">
+<form method="post" action="<%= app_url 'procedure_run', code => $procedure->{code} %>">
   <%= csrf_field %>
   <input type="hidden" name="database" value="<%= $values->{database} %>">
   <input type="hidden" name="airport" value="<%= $values->{airport} %>">

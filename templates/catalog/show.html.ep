@@ -18,7 +18,7 @@
 </div>
 % }
 
-<form method="post" action="<%= url_for 'procedure_run', code => $procedure->{code} %>">
+<form method="post" action="<%= app_url 'procedure_run', code => $procedure->{code} %>">
   <%= csrf_field %>
 % for my $name (@{$validator->properties}) {
 %   my $p     = $props->{$name};

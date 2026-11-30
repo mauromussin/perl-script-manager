@@ -92,7 +92,7 @@ sub create ($c) {
         errors    => $result->{errors},
         status    => 422,
     ) if $result->{errors};
-    return $c->redirect_to('execution', id => $result->{id});
+    return $c->redirect_to($c->app_url('execution', id => $result->{id}));
 }
 
 sub index ($c) {
@@ -188,7 +188,7 @@ sub confirm_queued_duplicate ($c) {
     }
     my $result = $c->execution_service->submit($proc->{code}, $exec->{parameters}, %options);
     return $c->render(json => {errors => $result->{errors}}, status => 422) if $result->{errors};
-    return $c->redirect_to('execution', id => $result->{id});
+    return $c->redirect_to($c->app_url('execution', id => $result->{id}));
 }
 
 sub correlation_results ($c) {
@@ -233,7 +233,7 @@ sub correlation_activate ($c) {
     return render_duplicate($c, $c->registry->get('attualizza_correlazione_cmp'), $result->{duplicate})
         if $result->{duplicate};
     return $c->render(json => {errors => $result->{errors}}, status => 422) if $result->{errors};
-    return $c->redirect_to('execution', id => $result->{id});
+    return $c->redirect_to($c->app_url('execution', id => $result->{id}));
 }
 
 sub retry_without_timeout ($c) {
@@ -249,7 +249,7 @@ sub retry_without_timeout ($c) {
     return render_duplicate($c, $c->registry->get($exec->{procedure_code}), $result->{duplicate})
         if $result->{duplicate};
     return $c->render(json => {errors => $result->{errors}}, status => 422) if $result->{errors};
-    return $c->redirect_to('execution', id => $result->{id});
+    return $c->redirect_to($c->app_url('execution', id => $result->{id}));
 }
 
 sub cancel ($c) {
@@ -257,7 +257,7 @@ sub cancel ($c) {
         if $c->validation->csrf_protect->has_error('csrf_token');
     my $exec = $c->repo->get_execution($c->param('id')) or return $c->reply->not_found;
     $c->execution_service->cancel($exec->{id});
-    return $c->redirect_to('execution', id => $exec->{id});
+    return $c->redirect_to($c->app_url('execution', id => $exec->{id}));
 }
 
 sub download ($c) {

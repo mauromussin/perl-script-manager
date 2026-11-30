@@ -54,10 +54,10 @@
 <div class="alert" role="alert">
   Un'esecuzione corrispondente e stata completata mentre questa richiesta era in coda.
 % if ($duplicate_confirmation_source) {
-  <a href="<%= url_for 'execution', id => $duplicate_confirmation_source %>">Consulta l'esecuzione precedente</a>.
+  <a href="<%= app_url 'execution', id => $duplicate_confirmation_source %>">Consulta l'esecuzione precedente</a>.
   La conferma crea una nuova richiesta con gli stessi parametri e le stesse opzioni,
   inclusa l'eventuale disattivazione del timeout. Non attiva la sovrascrittura.
-  <form method="post" action="<%= url_for 'execution_confirm_duplicate', id => $execution->{id} %>">
+  <form method="post" action="<%= app_url 'execution_confirm_duplicate', id => $execution->{id} %>">
     <%= csrf_field %>
     <label><input type="checkbox" name="confirm_duplicate" value="1" required>
       Confermo la riesecuzione con le opzioni precedenti</label>
@@ -89,7 +89,7 @@
     Disattiva sia il blocco della stima sia il timeout reale, solo per la nuova esecuzione.
     Cancellazioni o errori possono lasciare scritture parziali.</p>
 % }
-  <form method="post" action="<%= url_for 'execution_timeout_bypass', id => $execution->{id} %>">
+  <form method="post" action="<%= app_url 'execution_timeout_bypass', id => $execution->{id} %>">
     <%= csrf_field %>
     <label><input type="checkbox" name="confirm_timeout_bypass" value="1" required>
       Confermo di voler disattivare il timeout per questa riesecuzione</label>
@@ -107,15 +107,15 @@
 
 <div class="actions">
 % if ($execution->{procedure_code} eq 'correla_eventi_cmp' && $execution->{status} eq 'completed') {
-  <a class="button" href="<%= url_for 'correlation_results', id => $execution->{id} %>">Verifica e attualizza LVA/LVAn</a>
+  <a class="button" href="<%= app_url 'correlation_results', id => $execution->{id} %>">Verifica e attualizza LVA/LVAn</a>
 % }
 % if (!is_final($execution->{status}) && $execution->{status} ne 'cancel_requested') {
-  <form method="post" action="<%= url_for 'execution_cancel', id => $execution->{id} %>">
+  <form method="post" action="<%= app_url 'execution_cancel', id => $execution->{id} %>">
     <%= csrf_field %>
     <button type="submit">Annulla</button>
   </form>
 % }
-  <a class="button" href="<%= url_for('procedure', code => $execution->{procedure_code})->query(from => $execution->{id}) %>">Riesegui</a>
+  <a class="button" href="<%= app_url('procedure', code => $execution->{procedure_code})->query(from => $execution->{id}) %>">Riesegui</a>
 </div>
 
 <h2>File prodotti</h2>
@@ -124,7 +124,7 @@
 % } else {
 <ul>
 %   for my $a (@$artifacts) {
-  <li><a href="<%= url_for 'artifact', id => $execution->{id}, artifact_id => $a->{id} %>"><%= $a->{original_name} %></a>
+  <li><a href="<%= app_url 'artifact', id => $execution->{id}, artifact_id => $a->{id} %>"><%= $a->{original_name} %></a>
     (<%= $a->{size_bytes} %> byte, sha256 <code><%= substr $a->{sha256}, 0, 12 %></code>)</li>
 %   }
 </ul>

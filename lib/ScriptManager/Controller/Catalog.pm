@@ -85,7 +85,7 @@ sub prepare_laeq ($c) {
             : 'Creazione tabella fallita; verificare lo schema e consultare i log'}]);
     }
     $c->app->log->warn('Tabella st_laeq creata per ' . $values->{database});
-    return $c->redirect_to($c->url_for('procedure', code => 'calcola_laeq')
+    return $c->redirect_to($c->app_url('procedure', code => 'calcola_laeq')
         ->query(airport => $values->{airport}, database => $values->{database}));
 }
 
@@ -131,7 +131,7 @@ sub prepare_correlation ($c) {
         return render_correlation($c, $proc, $values, [{path => '', message => $message}]);
     }
     $c->app->log->warn('Tabelle di correlazione create per ' . $values->{database} . ': ' . join(', ', @$tables));
-    return $c->redirect_to($c->url_for('procedure', code => 'correla_eventi_cmp')
+    return $c->redirect_to($c->app_url('procedure', code => 'correla_eventi_cmp')
         ->query(airport => $values->{airport}, database => $values->{database}));
 }
 

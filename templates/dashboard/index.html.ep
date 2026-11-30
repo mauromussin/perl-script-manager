@@ -6,7 +6,7 @@
 % if (!@$databases) {
 <p>Nessun database presente nello storico delle esecuzioni.</p>
 % } else {
-<form method="get" action="<%= url_for 'dashboard' %>" class="filters">
+<form method="get" action="<%= app_url 'dashboard' %>" class="filters">
   <label for="dashboard-database">Database</label>
   <select id="dashboard-database" name="database">
 % for my $db (@$databases) {
@@ -15,7 +15,7 @@
   </select>
   <button type="submit">Seleziona database</button>
 </form>
-<form method="get" action="<%= url_for 'dashboard' %>" class="filters">
+<form method="get" action="<%= app_url 'dashboard' %>" class="filters">
   <input type="hidden" name="database" value="<%= $database %>">
   <label for="dashboard-year">Anno dei dati</label>
   <select id="dashboard-year" name="year">
@@ -62,7 +62,7 @@
 %     my $e = $cells->{$p->{code}}{$month};
       <td data-month="<%= $month %>">
 %     if ($e) {
-        <a class="heat-cell heat-<%= $e->{tone} %>" href="<%= url_for 'execution', id => $e->{id} %>"
+        <a class="heat-cell heat-<%= $e->{tone} %>" href="<%= app_url 'execution', id => $e->{id} %>"
           title="<%= $e->{status_label} %>; completamento: <%= $e->{finished_date} // 'Non conclusa' %>; intervallo: <%= $e->{date_from} %> - <%= $e->{date_to} %>; richiesta <%= $e->{requested_date} %>">
           <span><%= $e->{status_label} %></span>
           <span><%= $e->{finished_date} // 'Non conclusa' %></span>
@@ -91,7 +91,7 @@
     <tr>
       <th scope="row"><%= $entry->{name} %></th>
       <td><%= $entry->{count} %></td>
-      <td><a class="heat-summary heat-<%= $e->{tone} %>" href="<%= url_for 'execution', id => $e->{id} %>"><%= $e->{status_label} %></a></td>
+      <td><a class="heat-summary heat-<%= $e->{tone} %>" href="<%= app_url 'execution', id => $e->{id} %>"><%= $e->{status_label} %></a></td>
       <td><%= $e->{finished_date} // 'Non conclusa' %></td>
     </tr>
 % }

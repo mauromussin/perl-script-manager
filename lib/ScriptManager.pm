@@ -19,6 +19,7 @@ my $MIGRATION_LOCK = 872340;
 my %DEFAULTS = (
     log_level => 'info',
     debug_operations => 0,
+    base_path => '/',
     paths     => {
         input_dir       => 'var/input',
         output_dir      => 'var/output',
@@ -87,6 +88,17 @@ sub startup ($self) {
     $self->helper(registry          => sub ($c) { $registry });
     $self->helper(execution_service => sub ($c) { $service });
     $self->helper(output_root       => sub ($c) { $output_root });
+    $self->helper(app_url => sub ($c, @args) {
+        my $url = $c->url_for(@args);
+        my $base_path = $c->config->{base_path};
+        return $url if $base_path eq '/';
+
+        my $path = $url->path->to_string;
+        $path = "/$path" unless $path =~ m{\A/};
+        return $url if $path eq $base_path || index($path, "$base_path/") == 0;
+        $url->path($path eq '/' ? $base_path : $base_path . $path);
+        return $url;
+    });
     my $build_info = _build_info($self->home->child('build-info'));
     $self->helper(build_info        => sub ($c) { $build_info });
     # Authentication is not defined yet (see docs, section 20).
@@ -154,6 +166,7 @@ sub _load_config ($self) {
     %config = %{_merge(\%config, YAML::PP->new->load_file("$file") // {})} if -f $file;
 
     my %env;
+    $env{base_path} = $ENV{APP_BASE_PATH} if defined $ENV{APP_BASE_PATH};
     $env{database}{url}    = $ENV{DATABASE_URL} if $ENV{DATABASE_URL};
     $env{database}{schema} = $ENV{SCRIPT_MANAGER_DATABASE_SCHEMA} if $ENV{SCRIPT_MANAGER_DATABASE_SCHEMA};
     $env{secret}   = $ENV{SCRIPT_MANAGER_SECRET} if $ENV{SCRIPT_MANAGER_SECRET};
@@ -164,7 +177,22 @@ sub _load_config ($self) {
     }
     %config = %{_merge(\%config, \%env)};
 
-    return _merge(\%config, $self->config);
+    my $merged = _merge(\%config, $self->config);
+    $merged->{base_path} = _normalize_base_path($merged->{base_path});
+    return $merged;
+}
+
+sub _normalize_base_path ($base_path) {
+    $base_path = '/' unless defined $base_path && length $base_path;
+    die "APP_BASE_PATH deve essere un percorso assoluto senza query o fragment\n"
+        unless $base_path =~ m{\A/} && $base_path !~ m{[?#\\\s]};
+
+    $base_path =~ s{/+}{/}g;
+    $base_path =~ s{/\z}{} unless $base_path eq '/';
+    die "APP_BASE_PATH contiene un segmento non valido\n"
+        unless $base_path =~ m{\A/(?:[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*)?\z}
+        && !grep { $_ eq '.' || $_ eq '..' } split m{/}, $base_path;
+    return $base_path;
 }
 
 sub _merge ($base, $over) {

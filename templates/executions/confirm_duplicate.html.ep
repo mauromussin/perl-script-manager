@@ -3,7 +3,7 @@
 <h1>Conferma riesecuzione</h1>
 <div class="alert" role="alert">
   <p>Esiste una <%= $duplicate->{uncertain} ? 'possibile' : '' %> esecuzione identica gia completata:
-    <a href="<%= url_for 'execution', id => $duplicate->{id} %>"><%= $duplicate->{id} %></a>
+    <a href="<%= app_url 'execution', id => $duplicate->{id} %>"><%= $duplicate->{id} %></a>
     (<%= $duplicate->{finished_at} // 'data non disponibile' %>).</p>
 % if ($duplicate->{uncertain}) {
   <p>I parametri sensibili non sono conservati nei log: non e possibile verificarne l'identita.</p>

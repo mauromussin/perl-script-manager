@@ -13,7 +13,7 @@
 % }
 <p>Operazione in AutoCommit: con MyISAM errori, timeout o annullamenti possono lasciare
   modifiche parziali, senza rollback. Gli script esterni non partecipano alla coda.</p>
-<form method="post" action="<%= url_for 'correlation_delete' %>">
+<form method="post" action="<%= app_url 'correlation_delete' %>">
   <%= csrf_field %>
 % for my $key (qw(airport database day station_id station_code)) {
   <input type="hidden" name="<%= $key %>" value="<%= $params->{$key} %>">

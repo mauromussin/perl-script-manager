@@ -2,7 +2,7 @@
 % title 'Storico';
 <h1>Storico delle esecuzioni</h1>
 
-<form method="get" action="<%= url_for 'executions' %>" class="filters">
+<form method="get" action="<%= app_url 'executions' %>" class="filters">
   <select name="procedure">
     <option value="">Tutte le procedure</option>
 % for my $p (@$procedures) {
@@ -32,7 +32,7 @@
       <td><span class="status <%= $e->{status} %>"><%= $e->{status} %></span></td>
       <td><%= $e->{requested_by} %></td>
       <td><%= $e->{requested_ip} // '-' %></td>
-      <td><a href="<%= url_for 'execution', id => $e->{id} %>"><%= substr $e->{id}, 0, 8 %></a></td>
+      <td><a href="<%= app_url 'execution', id => $e->{id} %>"><%= substr $e->{id}, 0, 8 %></a></td>
     </tr>
 % }
 % if (!@$executions) {
@@ -43,9 +43,9 @@
 
 <p class="pager">
 % if ($page > 1) {
-  <a href="<%= url_for('executions')->query([%$filters, page => $page - 1]) %>">&laquo; Precedente</a>
+  <a href="<%= app_url('executions')->query([%$filters, page => $page - 1]) %>">&laquo; Precedente</a>
 % }
 % if ($has_more) {
-  <a href="<%= url_for('executions')->query([%$filters, page => $page + 1]) %>">Successiva &raquo;</a>
+  <a href="<%= app_url('executions')->query([%$filters, page => $page + 1]) %>">Successiva &raquo;</a>
 % }
 </p>

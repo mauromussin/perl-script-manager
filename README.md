@@ -42,6 +42,14 @@ porta `3080` (porta container `3000`), accessibile anche dalla LAN tramite
 `http://<IP-host>:3080`. L'accesso locale su `127.0.0.1:3080` resta disponibile.
 La password deve essere compatibile con una URL PostgreSQL oppure percent-encoded.
 
+`APP_BASE_PATH` configura il prefisso degli URL generati dall'applicazione:
+il valore predefinito è `/`, mentre per esempio `/perl` genera URL con quel
+prefisso. Il reverse proxy deve rimuoverlo prima di inoltrare la richiesta,
+lasciando invariate le route interne. L'applicazione legge la variabile
+dall'ambiente del processo. Il servizio Compose `app` la imposta a `/perl`;
+il valore in `.env` è usato solo negli avvii in cui la variabile viene passata
+direttamente all'ambiente del processo.
+
 **Accesso LAN senza login:** consentito solo su rete fidata, come scelta
 esplicita di questo deployment. Chi raggiunge la porta puo avviare procedure
 e leggere risultati. Non esporre la porta su Internet o reti non fidate;

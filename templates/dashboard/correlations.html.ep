@@ -2,7 +2,7 @@
 % title 'Cruscotto correlazioni';
 % my @month_names = qw(Gennaio Febbraio Marzo Aprile Maggio Giugno Luglio Agosto Settembre Ottobre Novembre Dicembre);
 <h1>Cruscotto correlazioni</h1>
-<form method="get" action="<%= url_for 'correlations_dashboard' %>" class="filters">
+<form method="get" action="<%= app_url 'correlations_dashboard' %>" class="filters">
   <label for="correlation-airport">Aeroporto</label>
   <select id="correlation-airport" name="airport" required>
     <option value="">Seleziona aeroporto</option>
@@ -14,7 +14,7 @@
 </form>
 % if (defined $airport && length $airport) {
 % if (@$years) {
-<form method="get" action="<%= url_for 'correlations_dashboard' %>" class="filters">
+<form method="get" action="<%= app_url 'correlations_dashboard' %>" class="filters">
   <input type="hidden" name="airport" value="<%= $airport %>">
   <label for="correlation-year">Anno</label>
   <select id="correlation-year" name="year" required>
@@ -64,12 +64,12 @@
 %       my $cell = $station->{cells}{$day};
       <td data-day="<%= $day %>">
 %       if ($cell->{execution_id}) {
-        <a class="correlation-cell heat-<%= $cell->{tone} %>" href="<%= url_for 'execution', id => $cell->{execution_id} %>" title="<%= "$day: $cell->{label}" %>" aria-label="<%= "$day: $cell->{label}" %>"></a>
+        <a class="correlation-cell heat-<%= $cell->{tone} %>" href="<%= app_url 'execution', id => $cell->{execution_id} %>" title="<%= "$day: $cell->{label}" %>" aria-label="<%= "$day: $cell->{label}" %>"></a>
 %       } elsif ($cell->{has_data}) {
         <span role="img" tabindex="0" class="correlation-cell heat-<%= $cell->{tone} %>" title="<%= "$day: $cell->{label}" %>" aria-label="<%= "$day: $cell->{label}" %>"></span>
 %       }
 %       if ($cell->{can_delete}) {
-        <a class="correlation-delete" href="<%= url_for('correlation_delete_preview')->query(airport => $airport, database => $database, day => $day, station_id => $station->{row_id}, station_code => $station->{c_cab}) %>" title="<%= "Elimina correlazione $station->{nome} $day" %>" aria-label="<%= "Elimina correlazione $station->{nome} $day" %>">×</a>
+        <a class="correlation-delete" href="<%= app_url('correlation_delete_preview')->query(airport => $airport, database => $database, day => $day, station_id => $station->{row_id}, station_code => $station->{c_cab}) %>" title="<%= "Elimina correlazione $station->{nome} $day" %>" aria-label="<%= "Elimina correlazione $station->{nome} $day" %>">×</a>
 %       }
       </td>
 %     }

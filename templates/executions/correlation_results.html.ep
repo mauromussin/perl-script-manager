@@ -8,7 +8,7 @@
   L'asterisco indica un valore attuale.</p>
 <p>Una selezione attualizza LVA e LVAn disponibili per la stazione. I giorni senza nuovi
   risultati conservano i valori precedenti. Con MyISAM errori o annullamenti possono lasciare modifiche parziali.</p>
-<form method="post" action="<%= url_for 'correlation_activate', id => $execution->{id} %>">
+<form method="post" action="<%= app_url 'correlation_activate', id => $execution->{id} %>">
   <%= csrf_field %>
 % for my $result (@$results) {
   <h2>Stazione <%= $result->{station_code} %></h2>

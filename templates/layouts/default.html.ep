@@ -7,16 +7,16 @@
   <meta http-equiv="refresh" content="<%= stash 'refresh' %>">
   % }
   <title><%= title %> - Script Manager</title>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="<%= app_url('/style.css') %>">
 </head>
 <body>
   <header>
-    <a class="brand" href="<%= url_for 'catalog' %>">Script Manager</a>
+    <a class="brand" href="<%= app_url 'catalog' %>">Script Manager</a>
     <nav>
-      <a href="<%= url_for 'catalog' %>">Procedure</a>
-      <a href="<%= url_for 'executions' %>">Storico</a>
-      <a href="<%= url_for 'dashboard' %>">Cruscotto</a>
-      <a href="<%= url_for 'correlations_dashboard' %>">Cruscotto correlazioni</a>
+      <a href="<%= app_url 'catalog' %>">Procedure</a>
+      <a href="<%= app_url 'executions' %>">Storico</a>
+      <a href="<%= app_url 'dashboard' %>">Cruscotto</a>
+      <a href="<%= app_url 'correlations_dashboard' %>">Cruscotto correlazioni</a>
     </nav>
   </header>
   <main>

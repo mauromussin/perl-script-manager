@@ -59,7 +59,7 @@ sub correlation_delete ($c) {
     return ScriptManager::Controller::Executions::render_duplicate(
         $c, $c->registry->get('elimina_correlazione_cmp'), $result->{duplicate}) if $result->{duplicate};
     return $c->render(json => {errors => $result->{errors}}, status => 422) if $result->{errors};
-    return $c->redirect_to('execution', id => $result->{id});
+    return $c->redirect_to($c->app_url('execution', id => $result->{id}));
 }
 
 1;

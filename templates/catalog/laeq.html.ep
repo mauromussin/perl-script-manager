@@ -9,7 +9,7 @@
 % }
 </ul></div>
 % }
-<form method="get" action="<%= url_for 'procedure', code => $procedure->{code} %>" class="filters">
+<form method="get" action="<%= app_url 'procedure', code => $procedure->{code} %>" class="filters">
   <label for="laeq-airport">1. Aeroporto</label>
   <select id="laeq-airport" name="airport" required>
     <option value="">Seleziona aeroporto</option>
@@ -20,7 +20,7 @@
   <button type="submit">Cerca database</button>
 </form>
 % if ($databases) {
-<form method="get" action="<%= url_for 'procedure', code => $procedure->{code} %>" class="filters">
+<form method="get" action="<%= app_url 'procedure', code => $procedure->{code} %>" class="filters">
   <input type="hidden" name="airport" value="<%= $values->{airport} %>">
   <label for="laeq-database">2. Database</label>
   <select id="laeq-database" name="database" required>
@@ -46,7 +46,7 @@
 <div class="alert" role="alert">
   La tabella st_laeq manca in <%= $values->{database} %>. Sara creata vuota con la struttura
   di mxp_2024_bruma.st_laeq; l'operazione modifica lo schema e richiede la coda libera.
-  <form method="post" action="<%= url_for 'laeq_prepare' %>">
+  <form method="post" action="<%= app_url 'laeq_prepare' %>">
     <%= csrf_field %>
     <input type="hidden" name="airport" value="<%= $values->{airport} %>">
     <input type="hidden" name="database" value="<%= $values->{database} %>">
@@ -62,7 +62,7 @@
   La notte 22-06 e attribuita al giorno delle 22; il 31 dicembre richiede il database dell'anno successivo.</p>
 <p>Si usano solo gli eventi abbinati dalla 14. Senza eventi correlati non viene scritto alcun valore.
   Le durate sono fisse (16 e 8 ore) anche nei cambi ora.</p>
-<form method="post" action="<%= url_for 'procedure_run', code => $procedure->{code} %>">
+<form method="post" action="<%= app_url 'procedure_run', code => $procedure->{code} %>">
   <%= csrf_field %>
   <input type="hidden" name="airport" value="<%= $values->{airport} %>">
   <input type="hidden" name="database" value="<%= $values->{database} %>">

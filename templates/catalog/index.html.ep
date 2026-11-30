@@ -7,7 +7,7 @@
 <ul class="cards">
 % for my $p (@$procedures) {
   <li>
-    <h2><a href="<%= url_for 'procedure', code => $p->{code} %>"><%= $p->{name} %></a></h2>
+    <h2><a href="<%= app_url 'procedure', code => $p->{code} %>"><%= $p->{name} %></a></h2>
     <p><%= $p->{description} %></p>
     <small><%= $p->{execution_mode} eq 'async' ? 'Esecuzione in background' : 'Esecuzione immediata' %>,
       timeout <%= $p->{timeout_seconds} %> s</small>

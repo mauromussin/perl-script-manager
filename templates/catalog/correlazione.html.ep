@@ -12,7 +12,7 @@
   </ul>
 </div>
 % }
-<form method="get" action="<%= url_for 'procedure', code => $procedure->{code} %>" class="filters">
+<form method="get" action="<%= app_url 'procedure', code => $procedure->{code} %>" class="filters">
   <label for="corr-airport">1. Aeroporto</label>
   <select id="corr-airport" name="airport" required>
     <option value="">Seleziona aeroporto</option>
@@ -23,7 +23,7 @@
   <button type="submit">Cerca database</button>
 </form>
 % if ($databases) {
-<form method="get" action="<%= url_for 'procedure', code => $procedure->{code} %>" class="filters">
+<form method="get" action="<%= app_url 'procedure', code => $procedure->{code} %>" class="filters">
   <input type="hidden" name="airport" value="<%= $values->{airport} %>">
   <label for="corr-database">2. Database</label>
   <select id="corr-database" name="database" required>
@@ -53,7 +53,7 @@
   <%= join(', ', @{$preview->{schema}{missing}}) %>.
   Saranno create vuote dalle strutture di bgy_2024_bruma; per st_lvan da bgy_2025_bruma.
   La creazione modifica lo schema MySQL, non importa eventi e richiede la coda del database libera.
-  <form method="post" action="<%= url_for 'correlation_prepare' %>">
+  <form method="post" action="<%= app_url 'correlation_prepare' %>">
     <%= csrf_field %>
     <input type="hidden" name="airport" value="<%= $values->{airport} %>">
     <input type="hidden" name="database" value="<%= $values->{database} %>">
@@ -74,7 +74,7 @@
 % }
 <p>3. Seleziona le stazioni e verifica i parametri. Le modifiche di una correlazione completata diventano i successivi default della stazione.</p>
 <p>La condizione aggiuntiva <code>cond</code> e una clausola WHERE SQL: non e utilizzabile in questa versione.</p>
-<form method="post" action="<%= url_for 'procedure_run', code => $procedure->{code} %>">
+<form method="post" action="<%= app_url 'procedure_run', code => $procedure->{code} %>">
   <%= csrf_field %>
   <input type="hidden" name="airport" value="<%= $values->{airport} %>">
   <input type="hidden" name="database" value="<%= $values->{database} %>">

@@ -63,6 +63,9 @@ services:
 
   app:
     <<: *production-app
+    environment:
+      <<: *app-env
+      APP_BASE_PATH: "/perl"
     ports:
       - "0.0.0.0:3080:3000"
 
