@@ -77,6 +77,19 @@ permessi di lettura dell'anagrafica e di scrittura (e, in tale caso, LOCK TABLES
 sul database di destinazione. Le tabelle MyISAM non consentono rollback:
 errori, timeout o annullamento possono lasciare un'importazione parziale.
 
+Prima di avviare l'importazione, gli eventi con LMax tra 113 e 115 dB inclusi
+e durata arrotondata superiore a 10 secondi vengono presentati per una verifica
+individuale. Sono soltanto possibili calibrazioni: il criterio non le identifica
+con certezza. Selezionare le sole righe da escludere e confermare la revisione;
+le altre sono importate normalmente. Per ogni esclusione il log registra un
+evento `ERROR` non bloccante con dati e motivazione nei metadati JSONB.
+I dettagli sono consultabili nel log dell'esecuzione e, anche oltre gli ultimi
+25 eventi mostrati nella pagina, tramite `GET /api/executions/<id>`.
+Le esclusioni non rimuovono eventi gia presenti o correlazioni preesistenti.
+Se file o associazioni cambiano dopo la revisione, occorre ripeterla.
+La revisione e le esclusioni sono disponibili solo dall'interfaccia web: una
+richiesta API senza revisione viene fermata dal worker se trova sospetti.
+
 ### Correlazione eventi: procedura 14
 
 Selezionare aeroporto, database `<IATA>_<AAAA>_bruma`, periodo e una o piu

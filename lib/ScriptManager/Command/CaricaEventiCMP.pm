@@ -8,39 +8,16 @@ has [qw(logger process_runner)];
 has eventi => sub { ScriptManager::Service::EventiCMP->new };
 
 sub run ($self, $ctx, $params) {
-    my $files = $self->eventi->files;
-    my ($names, $hashes, $stations) = @{$params}{qw(files hashes stations)};
-    ScriptManager::Exception->throw('invalid_associations', 'Associare una stazione a ogni file TXT')
-        unless ref $names eq 'ARRAY' && ref $hashes eq 'ARRAY' && ref $stations eq 'ARRAY'
-        && @$names == @$files && @$hashes == @$files && @$stations == @$files;
-    for my $i (0 .. $#$files) {
-        ScriptManager::Exception->throw('txt_changed', "L'elenco dei file TXT e cambiato: ripetere l'associazione")
-            unless ($names->[$i] // '') eq $files->[$i]{name}
-            && ($hashes->[$i] // '') eq $files->[$i]{sha256};
+    my ($db, $input) = $self->eventi->prepare_import($params, $ctx);
+    my $review = $self->eventi->calibration_review($params, $input);
+    my %candidates = map { $_->{id} => $_ } @{$review->{candidates}};
+    my %excluded;
+    for my $id (@{$params->{exclusions} // []}) {
+        ScriptManager::Exception->throw('invalid_calibration_review', 'Esclusione non valida o duplicata')
+            if !$candidates{$id} || $excluded{$id}++;
     }
-
-    $ctx->progress(0, 'Verifica file e stazioni');
-    my $db = $self->eventi->connect($params->{database});
-    my $allowed = $self->eventi->stations($db, $params->{airport});
-    my %allowed = map { $_->{row_id} => $_ } @$allowed;
-    my %codes;
-    $codes{$_->{c_cab}}++ for grep { defined $_->{c_cab} } @$allowed;
-    my @input;
-    for my $i (0 .. $#$files) {
-        $ctx->check_cancel;
-        my ($id, $expected_code) = ($stations->[$i] // '') =~ /\A([1-9]\d*):(\d+)\z/;
-        ScriptManager::Exception->throw('invalid_associations', "Stazione non valida per $names->[$i]")
-            unless defined $id && $allowed{$id};
-        my $code = $allowed{$id}{c_cab};
-        ScriptManager::Exception->throw('invalid_associations',
-            "Codice c_cab cambiato, mancante, non valido o ambiguo per la stazione $allowed{$id}{nome}")
-            unless defined $code && $code =~ /\A\d+\z/ && $code <= 2147483647
-            && $code eq $expected_code && $codes{$code} == 1;
-        my $events = $self->eventi->read_events($names->[$i], $hashes->[$i]);
-        push @input, {name => $names->[$i], station => $code, events => $events};
-        $ctx->log(info => "$names->[$i]: " . scalar(@$events) . " eventi, stazione $allowed{$id}{nome} (c_cab $code)");
-        $ctx->progress(int(25 * ($i + 1) / @$files), 'Verifica file TXT');
-    }
+    ScriptManager::Exception->throw('calibration_review_required', 'Esaminare i sospetti di calibrazione prima dell importazione')
+        if @{$review->{candidates}} && ($params->{review_hash} // '') ne $review->{fingerprint};
 
     my $indexes = $db->selectall_arrayref(
         'SELECT INDEX_NAME, COLUMN_NAME, SEQ_IN_INDEX, SUB_PART FROM information_schema.STATISTICS '
@@ -52,7 +29,8 @@ sub run ($self, $ctx, $params) {
     }
     my $unique = grep { join(',', @$_) eq 'id_centralina_cmp,data_ora,durata,leq' } values %indexes;
     my $locked = 0;
-    my ($inserted, $duplicates) = (0, 0);
+    my ($inserted, $duplicates, $skipped, $total) = (0, 0, 0, 0);
+    $total += @{$_->{events}} for @$input;
     my $ok = eval {
         $ctx->check_cancel;
         $db->do(q{SET SESSION sql_mode = CONCAT_WS(',', NULLIF(@@SESSION.sql_mode, ''), 'STRICT_ALL_TABLES')});
@@ -65,23 +43,32 @@ sub run ($self, $ctx, $params) {
             . 'WHERE id_centralina_cmp = ? AND Data_ora = ? AND Durata = ? AND Leq = ? LIMIT 1');
         my $insert = $db->prepare('INSERT INTO st_eventi_cmp '
             . '(id_centralina_cmp, Data_ora, Durata, Leq, Leq_10, Sel, Sel_10, LMax) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-        my $total = 0;
-        $total += @{$_->{events}} for @input;
         my $done = 0;
         $ctx->log(warning => 'Scritture AutoCommit: errori, timeout o annullamento possono lasciare dati parziali');
-        for my $file (@input) {
+        for my $i (0 .. $#$input) {
+            my $file = $input->[$i];
             my ($file_inserted, $file_duplicates) = (0, 0);
             for my $event (@{$file->{events}}) {
                 if ($done % 100 == 0) {
                     $ctx->check_cancel;
                     $ctx->progress(25 + int(74 * $done / $total), 'Importazione eventi');
                 }
-                my @key = ($file->{station}, @$event[0 .. 2]);
+                my $id = "$i:$event->{line}";
+                if ($excluded{$id}) {
+                    $ctx->log(error => "Possibile calibrazione esclusa con approvazione: $file->{name}, riga $event->{line}",
+                        operation => 'calibration_excluded', event => $candidates{$id},
+                        criterion => 'LMax 113-115 dB inclusi e durata arrotondata > 10 s');
+                    $skipped++;
+                    $done++;
+                    next;
+                }
+                my $values = $event->{values};
+                my @key = ($file->{station}, @$values[0 .. 2]);
                 if (!$unique) {
                     $find->execute(@key);
                     if ($find->fetchrow_arrayref) { $duplicates++; $file_duplicates++; $done++; next }
                 }
-                my $saved = eval { $insert->execute($file->{station}, @$event); 1 };
+                my $saved = eval { $insert->execute($file->{station}, @$values); 1 };
                 my $error = $@;
                 unless ($saved) {
                     die $error if ScriptManager::Exception->caught($error);
@@ -109,8 +96,10 @@ sub run ($self, $ctx, $params) {
     }
     $db->disconnect;
     die $error unless $ok;
+    $ctx->log(info => "Eventi esaminati: $total; sospetti: " . scalar(@{$review->{candidates}})
+        . "; esclusi con approvazione: $skipped");
     $ctx->progress(100, 'Importazione completata');
-    return {success => 1, message => "Eventi inseriti: $inserted; duplicati ignorati: $duplicates"};
+    return {success => 1, message => "Eventi inseriti: $inserted; duplicati ignorati: $duplicates; esclusi: $skipped"};
 }
 
 1;

@@ -13,6 +13,8 @@ sub create ($c) {
     return $c->render(json => {error => 'Corpo JSON (oggetto) richiesto'}, status => 400)
         unless ref $input eq 'HASH';
     my $proc = $c->registry->get($c->param('code')) or return $c->render(json => {error => 'Procedura non trovata'}, status => 404);
+    return $c->render(json => {error => 'La revisione delle calibrazioni richiede l interfaccia web'}, status => 422)
+        if $proc->{code} eq 'carica_eventi_cmp' && (exists $input->{review_hash} || exists $input->{exclusions});
 
     my $confirmation = $c->req->headers->header('X-Confirm-Completed-Execution');
     my $result = $c->execution_service->submit($proc->{code}, $input, requested_by => $c->current_user, requested_ip => $c->client_ip,
@@ -31,7 +33,10 @@ sub status ($c) {
     );
     $out{timeout_bypassed} = $exec->{timeout_bypassed} ? true : false;
     $out{timeout_bypass_available} = $c->execution_service->can_bypass_timeout($exec) ? true : false;
-    $out{events} = [map { +{%{$_}{qw(level event_type message created_at)}} } @{$c->repo->list_events($exec->{id})}];
+    $out{events} = [map {
+        +{%{$_}{qw(level event_type message created_at)},
+            ($_->{metadata}{operation} // '') eq 'calibration_excluded' ? (metadata => $_->{metadata}) : ()}
+    } @{$c->repo->list_events($exec->{id})}];
     $out{artifacts} = [
         map { +{%{$_}{qw(id original_name media_type size_bytes sha256 created_at expires_at)}} }
             @{$c->repo->list_artifacts($exec->{id})}

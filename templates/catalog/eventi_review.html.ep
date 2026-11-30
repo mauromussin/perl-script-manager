@@ -1,0 +1,35 @@
+% layout 'default';
+% title 'Verifica possibili calibrazioni';
+<h1>Verifica possibili calibrazioni</h1>
+<p>Prima dell'importazione, esaminare gli eventi con LMax tra 113 e 115 dB inclusi e durata arrotondata superiore a 10 secondi. Il criterio non dimostra che siano calibrazioni.</p>
+<p>Selezionare solo gli eventi da escludere. Gli altri saranno importati normalmente, salvo duplicati. Gli eventi gia presenti nel database non vengono rimossi.</p>
+<form method="post" action="<%= url_for 'procedure_run', code => $procedure->{code} %>">
+  <%= csrf_field %>
+% for my $name (qw(database airport)) {
+  <input type="hidden" name="<%= $name %>" value="<%= $values->{$name} %>">
+% }
+% for my $name (qw(files hashes stations)) {
+%   for my $value (@{$values->{$name}}) {
+  <input type="hidden" name="<%= $name %>" value="<%= $value %>">
+%   }
+% }
+  <input type="hidden" name="review_hash" value="<%= $review->{fingerprint} %>">
+% my @labels = ('Time (s)', 'Duration (s)', 'Durata (-10) (s)', 'Contatore (n)', 'Leq (dB)', 'Leq (-10) (dB)', 'SEL (dB)', 'SEL (-10) (dB)', 'LMax (dB)', 'Simmetria (%)');
+% for my $event (@{$review->{candidates}}) {
+  <fieldset>
+    <legend><%= $event->{file} %>, riga <%= $event->{line} %></legend>
+    <p>Stazione: <%= $event->{station_name} %> (row_id <%= $event->{station_id} %>, c_cab <%= $event->{station} %>).
+      SHA-256: <%= $event->{sha256} %>.</p>
+    <p>Data/ora interpretata: <%= $event->{values}[0] %>; durata arrotondata: <%= $event->{values}[1] %> s.</p>
+    <dl>
+%   for my $i (0 .. $#labels) {
+      <dt><%= $labels[$i] %></dt><dd><%= $event->{source}[$i] %></dd>
+%   }
+    </dl>
+    <label><input type="checkbox" name="exclusions" value="<%= $event->{id} %>"> Escludi questo evento</label>
+  </fieldset>
+% }
+  <label><input type="checkbox" name="confirm_calibration_review" value="1" required>
+    Ho esaminato tutti i sospetti e confermo le scelte</label>
+  <button type="submit">Conferma e avvia importazione</button>
+</form>

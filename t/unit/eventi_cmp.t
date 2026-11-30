@@ -45,4 +45,25 @@ for my $case (
 eval { $service->read_events('../eventi.txt', 'x') };
 ok(ScriptManager::Exception->caught($@, 'invalid_txt_file'), 'path traversal rifiutato');
 
+$file->spew("Titolo\n$header\n"
+    . "2025-05-25 11:55:01;10.49;9;1;90;91;100;101;113;40\n"
+    . "2025-05-25 11:55:02;10.50;9;2;90;91;100;101;113;40\n"
+    . "2025-05-25 11:55:03;11;9;3;90;91;100;101;115;40\n"
+    . "2025-05-25 11:55:04;11;9;4;90;91;100;101;112.999;40\n"
+    . "2025-05-25 11:55:05;11;9;5;90;91;100;101;115.001;40\n");
+$files = $service->files;
+my $events = $service->read_events($files->[0]{name}, $files->[0]{sha256}, 1);
+my $input = [{name => $files->[0]{name}, sha256 => $files->[0]{sha256},
+    station => 227, station_id => 1, station_name => 'Prima', events => $events}];
+my $params = {database => 'radar', airport => 'LIMC', files => [$files->[0]{name}],
+    hashes => [$files->[0]{sha256}], stations => ['1:227']};
+my $review = $service->calibration_review($params, $input);
+is_deeply [map { $_->{id} } @{$review->{candidates}}], ['0:4', '0:5'],
+    'estremi LMax inclusi e durata arrotondata strettamente superiore a 10';
+is $review->{candidates}[0]{original}{duration}, '10.50', 'durata originale conservata';
+is $review->{candidates}[0]{interpreted}{duration}, 11, 'durata arrotondata conservata';
+is $review->{fingerprint}, $service->calibration_review($params, $input)->{fingerprint}, 'revisione riproducibile';
+$input->[0]{station_name} = 'Altra';
+isnt $review->{fingerprint}, $service->calibration_review($params, $input)->{fingerprint}, 'revisione vincolata alla stazione';
+
 done_testing;

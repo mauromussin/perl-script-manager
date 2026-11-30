@@ -7,6 +7,7 @@ use Encode qw(decode FB_CROAK);
 use File::Find;
 use File::Spec;
 use Mojo::File 'path';
+use Mojo::JSON 'encode_json';
 use ScriptManager::Exception;
 use Time::Local qw(timegm timelocal);
 use POSIX qw(strftime tzset);
@@ -89,7 +90,7 @@ sub preview ($self, $database, $airport) {
     return {files => $files, stations => $stations};
 }
 
-sub read_events ($self, $name, $expected_sha) {
+sub read_events ($self, $name, $expected_sha, $detailed = 0) {
     my $root = path($ENV{SCRIPT_MANAGER_TXT_ROOT} // '/app/var/input-txt')->realpath;
     ScriptManager::Exception->throw('invalid_txt_file', 'Percorso TXT non valido')
         unless defined $root && defined $name && $name =~ /\.txt\z/i
@@ -144,6 +145,7 @@ sub read_events ($self, $name, $expected_sha) {
         ScriptManager::Exception->throw('txt_format', "$name riga $line_number: attese 10 colonne")
             unless @v == 10;
         s/^\s+|\s+$//g for @v;
+        my @source = @v;
         my $date;
         if (defined $offset) {
             ScriptManager::Exception->throw('txt_format', "$name riga $line_number: tempo non valido")
@@ -163,10 +165,97 @@ sub read_events ($self, $name, $expected_sha) {
         }
         ScriptManager::Exception->throw('txt_format', "$name riga $line_number: durata fuori intervallo")
             if $v[1] < 0 || $v[1] > 2147483647;
-        push @events, [$date, int($v[1] + 0.5), map { 0 + $v[$_] } (4, 5, 6, 7, 8)];
+        my $values = [$date, int($v[1] + 0.5), map { 0 + $v[$_] } (4, 5, 6, 7, 8)];
+        push @events, $detailed ? {
+            values => $values, line => $line_number,
+            $self->calibration_candidate($values) ? (source => \@source) : (),
+        } : $values;
     }
     ScriptManager::Exception->throw('txt_format', "Nessun evento valido in $name") unless @events;
     return \@events;
+}
+
+sub prepare_import ($self, $params, $ctx = undef) {
+    my $files = $self->files;
+    my ($names, $hashes, $stations) = @{$params}{qw(files hashes stations)};
+    ScriptManager::Exception->throw('invalid_associations', 'Associare una stazione a ogni file TXT')
+        unless ref $names eq 'ARRAY' && ref $hashes eq 'ARRAY' && ref $stations eq 'ARRAY'
+        && @$names == @$files && @$hashes == @$files && @$stations == @$files;
+    for my $i (0 .. $#$files) {
+        ScriptManager::Exception->throw('txt_changed', "L'elenco dei file TXT e cambiato: ripetere l'associazione")
+            unless ($names->[$i] // '') eq $files->[$i]{name}
+            && ($hashes->[$i] // '') eq $files->[$i]{sha256};
+    }
+
+    $ctx->progress(0, 'Verifica file e stazioni') if $ctx;
+    my $db = $self->connect($params->{database});
+    my @input;
+    my $ok = eval {
+        my $allowed = $self->stations($db, $params->{airport});
+        my %allowed = map { $_->{row_id} => $_ } @$allowed;
+        my %codes;
+        $codes{$_->{c_cab}}++ for grep { defined $_->{c_cab} } @$allowed;
+        for my $i (0 .. $#$files) {
+            $ctx->check_cancel if $ctx;
+            my ($id, $expected_code) = ($stations->[$i] // '') =~ /\A([1-9]\d*):(\d+)\z/;
+            ScriptManager::Exception->throw('invalid_associations', "Stazione non valida per $names->[$i]")
+                unless defined $id && $allowed{$id};
+            my $code = $allowed{$id}{c_cab};
+            ScriptManager::Exception->throw('invalid_associations',
+                "Codice c_cab cambiato, mancante, non valido o ambiguo per la stazione $allowed{$id}{nome}")
+                unless defined $code && $code =~ /\A\d+\z/ && $code <= 2147483647
+                && $code eq $expected_code && $codes{$code} == 1;
+            my $events = $self->read_events($names->[$i], $hashes->[$i], 1);
+            push @input, {name => $names->[$i], sha256 => $hashes->[$i], station => $code,
+                station_id => $id, station_name => $allowed{$id}{nome}, events => $events};
+            if ($ctx) {
+                $ctx->log(info => "$names->[$i]: " . scalar(@$events) . " eventi, stazione $allowed{$id}{nome} (c_cab $code)");
+                $ctx->progress(int(25 * ($i + 1) / @$files), 'Verifica file TXT');
+            }
+        }
+        1;
+    };
+    my $error = $@;
+    unless ($ok) {
+        $db->disconnect;
+        die $error;
+    }
+    return ($db, \@input);
+}
+
+sub calibration_candidate ($self, $values) {
+    return $values->[1] > 10 && $values->[6] >= 113 && $values->[6] <= 115;
+}
+
+sub calibration_review ($self, $params, $input) {
+    my @candidates;
+    my @columns = qw(time duration duration_10 counter leq leq_10 sel sel_10 lmax symmetry);
+    for my $i (0 .. $#$input) {
+        my $file = $input->[$i];
+        for my $event (@{$file->{events}}) {
+            my $v = $event->{values};
+            next unless $self->calibration_candidate($v);
+            push @candidates, {
+                id => "$i:$event->{line}", file => $file->{name}, sha256 => $file->{sha256},
+                station => $file->{station}, station_id => $file->{station_id},
+                station_name => $file->{station_name}, line => $event->{line},
+                values => $v, source => $event->{source},
+                original => {map { $columns[$_] => $event->{source}[$_] } 0 .. $#columns},
+                interpreted => {datetime => $v->[0], duration => $v->[1], leq => $v->[2],
+                    leq_10 => $v->[3], sel => $v->[4], sel_10 => $v->[5], lmax => $v->[6]},
+            };
+        }
+    }
+    my $strings = sub ($values) { return [map { sprintf '%s', $_ } @$values] };
+    my $fingerprint = sha256_hex(encode_json([
+        $strings->([$ENV{MYSQL_HOST} // '', $ENV{MYSQL_PORT} // 3306, @{$params}{qw(database airport)}]),
+        (map { $strings->($params->{$_}) } qw(files hashes stations)),
+        [map {
+            [$strings->([@{$_}{qw(id file sha256 station station_id station_name line)}]),
+                $strings->($_->{values}), $strings->($_->{source})]
+        } @candidates],
+    ]));
+    return {candidates => \@candidates, fingerprint => $fingerprint};
 }
 
 sub _datetime ($self, $value, $name, $line) {

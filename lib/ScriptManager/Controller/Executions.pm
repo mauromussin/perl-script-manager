@@ -6,6 +6,7 @@ use ScriptManager::Controller::Catalog ();
 use ScriptManager::Exception;
 use ScriptManager::Service::CorrelazioneSetup;
 use ScriptManager::Service::CorrelazioneReview;
+use ScriptManager::Service::EventiCMP;
 
 my @STATUSES = qw(queued running completed failed cancel_requested cancelled timed_out);
 
@@ -29,6 +30,40 @@ sub create ($c) {
     my $input     = $proc->{code} eq 'correla_eventi_cmp'
         ? ScriptManager::Service::CorrelazioneSetup->new->form_input($c->req->body_params)
         : $validator->from_form($c->req->body_params);
+    if ($proc->{code} eq 'carica_eventi_cmp') {
+        my ($validated, $errors) = $validator->validate($input);
+        return ScriptManager::Controller::Catalog::render_eventi($c, $proc, $input, $errors) if @$errors;
+        if (defined $input->{review_hash}) {
+            return $c->render(text => 'Revisione non valida o scaduta: ripetere la verifica', status => 409)
+                unless defined $c->session('eventi_review')
+                && $c->session('eventi_review') eq $input->{review_hash}
+                && ($c->param('confirm_calibration_review') // '') eq '1';
+        } else {
+            return $c->render(text => 'Esclusioni senza revisione non ammesse', status => 422)
+                if @{$input->{exclusions} // []};
+            my $service = ScriptManager::Service::EventiCMP->new;
+            my $review;
+            my $ok = eval {
+                my ($db, $files) = $service->prepare_import($validated);
+                $review = $service->calibration_review($validated, $files);
+                $db->disconnect;
+                1;
+            };
+            unless ($ok) {
+                my $error = $@;
+                $c->app->log->error("Verifica eventi fallita: $error");
+                my $message = ScriptManager::Exception->caught($error) ? $error->message
+                    : 'Verifica eventi fallita; consultare i log applicativi';
+                return ScriptManager::Controller::Catalog::render_eventi($c, $proc, $input,
+                    [{path => '', message => $message}]);
+            }
+            if (@{$review->{candidates}}) {
+                $c->session(eventi_review => $review->{fingerprint});
+                return $c->render('catalog/eventi_review', procedure => $proc,
+                    values => $input, review => $review);
+            }
+        }
+    }
     my %options = (requested_by => $c->current_user, requested_ip => $c->client_ip, duplicate_options($c));
     if ($proc->{code} eq 'carica_db') {
         my $values = $c->req->body_params->every_param('confirm_timeout_bypass');

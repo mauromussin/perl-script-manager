@@ -750,6 +750,11 @@ procedure eseguibili dell'applicazione.
   durata e Leq; senza indice univoco si usa un lock MySQL. Un file modificato
   dopo l'associazione blocca l'esecuzione. Non sono state eseguite importazioni
   sui dati operativi; la durata reale e da misurare.
+- Calibrazioni possibili: LMax tra 113 e 115 dB inclusi e durata arrotondata
+  superiore a 10 s richiedono revisione individuale prima dell'importazione.
+  Solo le esclusioni selezionate sono saltate e registrate come ERROR con
+  metadati JSONB; gli altri eventi seguono il normale flusso. Il criterio non
+  prova che l'evento sia una calibrazione e non modifica dati gia importati.
 
 ## 14-correla_eventi_cmp
 
