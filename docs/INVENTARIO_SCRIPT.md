@@ -755,11 +755,12 @@ procedure eseguibili dell'applicazione.
   Solo le esclusioni selezionate sono saltate e registrate come ERROR con
   metadati JSONB; gli altri eventi seguono il normale flusso. Il criterio non
   prova che l'evento sia una calibrazione e non modifica dati gia importati.
-- La procedura integrata importa un solo file selezionato, per una sola stazione
-  e tutte le date per default; il periodo facoltativo ha date incluse e gli
-  eventi esterni non partecipano alla revisione delle calibrazioni. L'ultima
-  associazione completata e proposta per lo stesso percorso, server, database
-  e aeroporto, dopo verifica della stazione.
+- La procedura integrata propone tutti i file selezionati e tutte le date;
+  ogni file ha una stazione modificabile e un filtro facoltativo con date
+  incluse, indipendente dagli altri file. Gli eventi fuori periodo non
+  partecipano alla revisione delle calibrazioni. L'ultima associazione
+  completata e proposta per lo stesso percorso, server, database e aeroporto,
+  dopo verifica della stazione.
 
 ## 14-correla_eventi_cmp
 

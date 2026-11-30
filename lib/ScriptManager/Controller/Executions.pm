@@ -31,6 +31,7 @@ sub create ($c) {
         ? ScriptManager::Service::CorrelazioneSetup->new->form_input($c->req->body_params)
         : $validator->from_form($c->req->body_params);
     if ($proc->{code} eq 'carica_eventi_cmp') {
+        $input = ScriptManager::Service::EventiCMP->new->form_input($c->req->body_params, $input);
         my ($validated, $errors) = $validator->validate($input);
         return ScriptManager::Controller::Catalog::render_eventi($c, $proc, $input, $errors) if @$errors;
         if (defined $input->{review_hash}) {

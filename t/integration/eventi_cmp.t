@@ -235,29 +235,96 @@ SKIP: {
     skip 'TEST_ONLINE non impostata', 1 unless TestHelper::online();
     subtest 'revisione web e worker sullo stesso input' => sub {
         $db->do('DELETE FROM st_eventi_cmp');
+        $second->spew("Titolo\n$header\n"
+            . "2025-05-25 12:00:00;11;9;1;90;91;100;101;114;40\n"
+            . "2025-05-26 12:00:00;11;9;2;90;91;100;101;114;40\n"
+            . "2025-05-26 13:00:00;11;9;3;90;91;100;101;112;40\n"
+            . "2025-05-27 12:00:00;11;9;3;90;91;100;101;112;40\n");
+        $files = $command->eventi->files;
+        my $batch = {database => $schema, airport => 'LIMC', imports => [
+            {file => "$files->[0]{name}:$files->[0]{sha256}", station => '1:227'},
+            {file => "$files->[1]{name}:$files->[1]{sha256}", station => '1:227',
+                date_from => '2025-05-26', date_to => '2025-05-26'},
+        ]};
+        my ($batch_db, $batch_input) = $command->eventi->prepare_import($batch);
+        is_deeply [map { scalar @{$_->{events}} } @$batch_input], [3, 2],
+            'periodi indipendenti per file della stessa stazione';
+        my $batch_review = $command->eventi->calibration_review($batch, $batch_input);
+        $batch_db->disconnect;
+        is_deeply [map { $_->{id} } @{$batch_review->{candidates}}], ['0:3', '0:4', '1:4'],
+            'candidati identificati in entrambi i file e solo nel periodo';
+        my $ranged = {%$batch, imports => [
+            {%{$batch->{imports}[0]}, date_from => '2025-05-25', date_to => '2025-05-25'},
+            {%{$batch->{imports}[1]}, date_from => '2025-05-25', date_to => '2025-05-26'}]};
+        my ($ranged_db, $ranged_input) = $command->eventi->prepare_import($ranged);
+        is_deeply [map { scalar @{$_->{events}} } @$ranged_input], [3, 3],
+            'periodi diversi per la stessa stazione includono entrambi gli estremi';
+        $ranged_db->disconnect;
+        my $changed = {%$batch, imports => [$batch->{imports}[0], {
+            %{$batch->{imports}[1]}, date_from => '2025-05-27', date_to => '2025-05-27'}]};
+        my ($changed_db, $changed_input) = $command->eventi->prepare_import($changed);
+        isnt $command->eventi->calibration_review($changed, $changed_input)->{fingerprint},
+            $batch_review->{fingerprint}, 'impronta include anche periodo del file senza candidati';
+        $changed_db->disconnect;
+        eval { $command->run(EventiTestContext->new, {%$changed, review_hash => $batch_review->{fingerprint}}) };
+        ok(ScriptManager::Exception->caught($@, 'calibration_review_required'),
+            'modifica di un periodo invalida la revisione prima di scrivere');
+        my $no_suspects = {%$changed, imports => [
+            {%{$changed->{imports}[0]}, date_from => '2025-05-26', date_to => '2025-05-26'},
+            $changed->{imports}[1]]};
+        eval { $command->run(EventiTestContext->new, {%$no_suspects, review_hash => $batch_review->{fingerprint}}) };
+        ok(ScriptManager::Exception->caught($@, 'calibration_review_required'),
+            'revisione non piu valida anche se nessun sospetto rimane');
+        eval { $command->run(EventiTestContext->new, {%$batch, imports => [
+            $batch->{imports}[0], $batch->{imports}[0]]}) };
+        ok(ScriptManager::Exception->caught($@, 'invalid_associations'), 'file ripetuto rifiutato');
+        eval { $command->run(EventiTestContext->new, {%$batch, imports => [
+            $batch->{imports}[0], {%{$batch->{imports}[1]}, station => '2:228'}]}) };
+        ok(ScriptManager::Exception->caught($@, 'invalid_associations'), 'stazione non valida nel secondo file blocca il lotto');
+        $second->spew("Titolo\n$header\n2025-02-30 12:00:00;11;9;1;90;91;100;101;112;40\n");
+        my $bad_files = $command->eventi->files;
+        eval { $command->run(EventiTestContext->new, $batch) };
+        ok(ScriptManager::Exception->caught($@, 'txt_changed'), 'cambio del secondo file blocca tutte le scritture');
+        my $bad = {%$batch, imports => [$batch->{imports}[0], {
+            %{$batch->{imports}[1]}, file => "$bad_files->[1]{name}:$bad_files->[1]{sha256}"}]};
+        eval { $command->run(EventiTestContext->new, $bad) };
+        ok(ScriptManager::Exception->caught($@, 'txt_format'), 'ultimo file invalido blocca l intero precontrollo');
+        is $db->selectrow_array('SELECT COUNT(*) FROM st_eventi_cmp'), 0, 'nessuna scrittura prima del precontrollo completo';
+        $second->spew("Titolo\n$header\n"
+            . "2025-05-25 12:00:00;11;9;1;90;91;100;101;114;40\n"
+            . "2025-05-26 12:00:00;11;9;2;90;91;100;101;114;40\n"
+            . "2025-05-26 13:00:00;11;9;3;90;91;100;101;112;40\n"
+            . "2025-05-27 12:00:00;11;9;3;90;91;100;101;112;40\n");
         my $t = TestHelper::mojo();
-        $t->get_ok("/procedures/carica_eventi_cmp?database=$schema&airport=LIMC&file=a.txt%3A$files->[0]{sha256}")->status_is(200);
+        $t->get_ok("/procedures/carica_eventi_cmp?database=$schema&airport=LIMC")->status_is(200);
         my $token = $t->tx->res->dom->at('input[name=csrf_token]')->attr('value');
         my %form = (csrf_token => $token, database => $schema, airport => 'LIMC',
-            file => "$files->[0]{name}:$files->[0]{sha256}", station => '1:227');
+            selected_file => ['0', '1'], file_0 => $batch->{imports}[0]{file}, station_0 => '1:227',
+            file_1 => $batch->{imports}[1]{file}, station_1 => '3:229', filter_1 => 1,
+            date_from_1 => '2025-05-26', date_to_1 => '2025-05-26');
         $t->post_ok('/procedures/carica_eventi_cmp/run' => form => \%form)->status_is(200)
             ->element_exists('input[name=exclusions][value="0:3"]')
-            ->element_exists('input[name=exclusions][value="0:4"]');
+            ->element_exists('input[name=exclusions][value="0:4"]')
+            ->element_exists('input[name=exclusions][value="1:4"]')
+            ->element_exists_not('input[name=exclusions][value="1:3"]');
         $form{review_hash} = $t->tx->res->dom->at('input[name=review_hash]')->attr('value');
         $form{csrf_token} = $t->tx->res->dom->at('input[name=csrf_token]')->attr('value');
-        $form{exclusions} = ['0:3'];
+        $form{exclusions} = ['0:3', '1:4'];
         $form{confirm_calibration_review} = 1;
         $t->post_ok('/procedures/carica_eventi_cmp/run' => form => \%form)->status_is(302);
         my ($id) = $t->tx->res->headers->location =~ m{/executions/([^/]+)};
         $t->app->execution_service->execute($id);
         my $execution = $t->app->repo->get_execution($id);
         is $execution->{status}, 'completed', 'worker completa la richiesta approvata';
-        ok !exists $execution->{parameters}{date_from}, 'date assenti: importazione completa predefinita';
-        is $db->selectrow_array('SELECT COUNT(*) FROM st_eventi_cmp'), 2,
-            'worker esclude solo il sospetto selezionato';
-        my ($event) = grep { ($_->{metadata}{operation} // '') eq 'calibration_excluded' }
+        ok !exists $execution->{parameters}{imports}[0]{date_from}, 'date assenti: importazione completa predefinita';
+        is $db->selectrow_array('SELECT COUNT(*) FROM st_eventi_cmp'), 3,
+            'worker esclude i sospetti selezionati nei due file';
+        is $db->selectrow_array("SELECT COUNT(*) FROM st_eventi_cmp WHERE id_centralina_cmp=229 "
+            . "AND Data_ora='2025-05-26 13:00:00'"), 1, 'secondo file importato nella propria stazione';
+        my @events = grep { ($_->{metadata}{operation} // '') eq 'calibration_excluded' }
             @{$t->app->repo->list_events($id)};
-        is $event->{metadata}{event}{original}{lmax}, '113', 'worker registra il sospetto escluso';
+        is scalar @events, 2, 'worker registra entrambe le esclusioni';
+        is $events[0]{metadata}{event}{original}{lmax}, '113', 'worker registra il sospetto escluso';
     };
 }
 

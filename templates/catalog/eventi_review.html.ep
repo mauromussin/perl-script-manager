@@ -1,14 +1,27 @@
 % layout 'default';
 % title 'Verifica possibili calibrazioni';
 <h1>Verifica possibili calibrazioni</h1>
-<p>Periodo: <%= defined $values->{date_from} ? "$values->{date_from} - $values->{date_to} inclusi" : 'tutte le date' %>.</p>
 <p>Prima dell'importazione, esaminare gli eventi con LMax tra 113 e 115 dB inclusi e durata arrotondata superiore a 10 secondi. Il criterio non dimostra che siano calibrazioni.</p>
 <p>Selezionare solo gli eventi da escludere. Gli altri saranno importati normalmente, salvo duplicati. Gli eventi gia presenti nel database non vengono rimossi.</p>
 <form method="post" action="<%= url_for 'procedure_run', code => $procedure->{code} %>">
   <%= csrf_field %>
-% for my $name (qw(database airport file station date_from date_to)) {
+% for my $name (qw(database airport)) {
 %   next unless defined $values->{$name};
   <input type="hidden" name="<%= $name %>" value="<%= $values->{$name} %>">
+% }
+% for my $i (0 .. $#{$values->{imports}}) {
+%   my $entry = $values->{imports}[$i];
+  <p><%= $entry->{file} %> - stazione <%= $entry->{station} %> -
+    <%= defined $entry->{date_from} ? "$entry->{date_from} - $entry->{date_to} inclusi" : 'tutte le date' %>.</p>
+  <input type="hidden" name="selected_file" value="<%= $i %>">
+%   for my $name (qw(file station)) {
+  <input type="hidden" name="<%= $name %>_<%= $i %>" value="<%= $entry->{$name} %>">
+%   }
+%   if (defined $entry->{date_from}) {
+  <input type="hidden" name="filter_<%= $i %>" value="1">
+  <input type="hidden" name="date_from_<%= $i %>" value="<%= $entry->{date_from} %>">
+  <input type="hidden" name="date_to_<%= $i %>" value="<%= $entry->{date_to} %>">
+%   }
 % }
   <input type="hidden" name="review_hash" value="<%= $review->{fingerprint} %>">
 % my @labels = ('Time (s)', 'Duration (s)', 'Durata (-10) (s)', 'Contatore (n)', 'Leq (dB)', 'Leq (-10) (dB)', 'SEL (dB)', 'SEL (-10) (dB)', 'LMax (dB)', 'Simmetria (%)');

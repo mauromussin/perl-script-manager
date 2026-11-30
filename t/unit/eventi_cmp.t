@@ -2,12 +2,24 @@ use Mojo::Base -strict, -signatures;
 use Test::More;
 use File::Temp 'tempdir';
 use Mojo::File 'path';
+use Mojo::Parameters;
 use ScriptManager::Exception;
 use ScriptManager::Service::EventiCMP;
 
 my $root = path(tempdir(CLEANUP => 1));
 local $ENV{SCRIPT_MANAGER_TXT_ROOT} = "$root";
 my $service = ScriptManager::Service::EventiCMP->new;
+my $form = Mojo::Parameters->new;
+$form->append(selected_file => 1, file_0 => 'ignored.txt', station_0 => '',
+    file_1 => 'chosen.txt', station_1 => '1:227', date_from_1 => '2025-01-01',
+    date_to_1 => '2025-01-31');
+is_deeply $service->form_input($form, {})->{imports},
+    [{file => 'chosen.txt', station => '1:227'}],
+    'file non selezionato e date senza flag non sono utilizzati';
+$form->append(filter_1 => 1);
+is_deeply $service->form_input($form, {})->{imports},
+    [{file => 'chosen.txt', station => '1:227', date_from => '2025-01-01', date_to => '2025-01-31'}],
+    'flag attivo conserva il periodo della riga';
 my $header = 'Time (s);Duration (s);Durata (-10) (s);Contatore (n);Leq (dB);Leq (-10) (dB);SEL (dB);SEL (-10) (dB);LMax (dB);Simmetria (%)';
 my $dir = $root->child('nested')->make_path;
 my $file = $dir->child('eventi.txt');

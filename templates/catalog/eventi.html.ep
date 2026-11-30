@@ -24,48 +24,46 @@
   <button type="submit">Cerca file e stazioni</button>
 </form>
 % if ($preview) {
-<p>Selezionare un file e la stazione a cui appartiene. Se il file cambia, ripetere la ricerca.</p>
-<form method="get" action="<%= url_for 'procedure', code => $procedure->{code} %>">
-  <input type="hidden" name="database" value="<%= $values->{database} %>">
-  <input type="hidden" name="airport" value="<%= $values->{airport} %>">
-  <label for="eventi-file">File TXT</label>
-  <select id="eventi-file" name="file" required>
-    <option value="">Seleziona file</option>
-% for my $file (@{$preview->{files}}) {
-%   my $value = $file->{name} . ':' . $file->{sha256};
-    <option value="<%= $value %>"<%= ($values->{file} // '') eq $value ? ' selected' : '' %>><%= $file->{name} %></option>
-% }
-  </select>
-  <button type="submit">Seleziona file</button>
-</form>
-% if (defined $values->{file} && !$preview->{selected_file}) {
-<p class="alert" role="alert">Il file selezionato non e piu disponibile o e cambiato: selezionarlo nuovamente.</p>
-% }
-% if ($preview->{selected_file}) {
-<p>Il file viene verificato interamente: anche righe non valide fuori periodo bloccano l'importazione.
-  Sono incluse anche le stazioni senza aeroporto collegato.</p>
-% if ($preview->{remembered_station}) {
-<p>Stazione precompilata dall'ultima importazione completata per questo file; verificare l'associazione.</p>
+<p>Per default sono selezionati tutti i file e tutte le date. Deselezionare i file da non importare.
+  Scegliere una stazione per ogni file selezionato e verificare le associazioni precompilate.</p>
+<p>Per limitare un file, selezionare "Limita periodo" e indicare entrambe le date incluse; senza il flag le date sono ignorate.
+  Ogni file selezionato viene verificato interamente: anche righe non valide fuori periodo bloccano l'importazione.</p>
+% my $previous = ref $values->{imports} eq 'ARRAY' ? $values->{imports}
+%   : defined $values->{file} && defined $values->{station} ? [$values] : undef;
+% my %previous = map { ref $_ eq 'HASH' && defined $_->{file} ? ($_->{file} => $_) : () } @{$previous // []};
+% my %available = map { ($_->{name} . ':' . $_->{sha256}) => 1 } @{$preview->{files}};
+% if ($previous && grep { defined $_->{file} && !$available{$_->{file}} } grep { ref $_ eq 'HASH' } @$previous) {
+<p class="alert" role="alert">Un file precedentemente selezionato e cambiato o non e piu disponibile: verificare la selezione.</p>
 % }
 <form method="post" action="<%= url_for 'procedure_run', code => $procedure->{code} %>">
   <%= csrf_field %>
   <input type="hidden" name="database" value="<%= $values->{database} %>">
   <input type="hidden" name="airport" value="<%= $values->{airport} %>">
-  <input type="hidden" name="file" value="<%= $preview->{selected_file} %>">
-  <label for="eventi-station">Stazione</label>
-  <select id="eventi-station" name="station" required>
-    <option value="">Seleziona stazione</option>
+  <table>
+    <thead><tr><th scope="col">Importa</th><th scope="col">File TXT</th><th scope="col">Stazione</th><th scope="col">Limita periodo</th><th scope="col">Dal giorno</th><th scope="col">Al giorno</th></tr></thead>
+    <tbody>
+% for my $i (0 .. $#{$preview->{files}}) {
+%   my $file = $preview->{files}[$i];
+%   my $value = $file->{name} . ':' . $file->{sha256};
+%   my $entry = $previous{$value};
+%   my $station_value = $entry ? ($entry->{station} // '') : ($file->{remembered_station} // '');
+    <tr>
+      <td><input type="checkbox" name="selected_file" value="<%= $i %>" aria-label="Importa <%= $file->{name} %>"<%= !$previous || $entry ? ' checked' : '' %>></td>
+      <td><%= $file->{name} %><input type="hidden" name="file_<%= $i %>" value="<%= $value %>"></td>
+      <td><select name="station_<%= $i %>" aria-label="Stazione per <%= $file->{name} %>">
+        <option value="">Seleziona stazione</option>
 %   for my $station (@{$preview->{stations}}) {
-%     my $station_value = $station->{row_id} . ':' . ($station->{c_cab} // '');
-    <option value="<%= $station_value %>"<%= ($values->{station} // '') eq $station_value ? ' selected' : '' %><%= defined $station->{c_cab} ? '' : ' disabled' %>><%= $station->{nome} %> (codice <%= $station->{c_cab} // 'mancante' %><%= defined $station->{aeroporto} ? '' : ', aeroporto non associato' %>)</option>
+%     my $option = $station->{row_id} . ':' . ($station->{c_cab} // '');
+        <option value="<%= $option %>"<%= $station_value eq $option ? ' selected' : '' %><%= defined $station->{c_cab} ? '' : ' disabled' %>><%= $station->{nome} %> (codice <%= $station->{c_cab} // 'mancante' %><%= defined $station->{aeroporto} ? '' : ', aeroporto non associato' %>)</option>
 %   }
-  </select>
-  <p>Per importare tutte le date lasciare entrambi i campi vuoti; altrimenti specificare l'intero periodo.</p>
-  <label for="eventi-date-from">Dal giorno (incluso, facoltativo)</label>
-  <input id="eventi-date-from" type="date" name="date_from" value="<%= $values->{date_from} // '' %>">
-  <label for="eventi-date-to">Al giorno (incluso, facoltativo)</label>
-  <input id="eventi-date-to" type="date" name="date_to" value="<%= $values->{date_to} // '' %>">
+      </select></td>
+      <td><input type="checkbox" name="filter_<%= $i %>" value="1" aria-label="Limita periodo per <%= $file->{name} %>"<%= $entry && (exists $entry->{date_from} || exists $entry->{date_to}) ? ' checked' : '' %>></td>
+      <td><input type="date" name="date_from_<%= $i %>" aria-label="Dal giorno per <%= $file->{name} %>" value="<%= $entry ? ($entry->{date_from} // '') : '' %>"></td>
+      <td><input type="date" name="date_to_<%= $i %>" aria-label="Al giorno per <%= $file->{name} %>" value="<%= $entry ? ($entry->{date_to} // '') : '' %>"></td>
+    </tr>
+% }
+    </tbody>
+  </table>
   <p><button type="submit">Verifica e importa</button></p>
 </form>
-% }
 % }

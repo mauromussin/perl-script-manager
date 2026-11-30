@@ -227,8 +227,8 @@ procedures:
   - code: carica_eventi_cmp
     name: 12-carica_eventi_cmp
     description: >-
-      Importa un file TXT per una stazione; per default importa tutte le date.
-      Il periodo facoltativo include entrambe le date, in ora italiana.
+      Importa i file TXT selezionati, ciascuno associato a una stazione.
+      Per ogni file il periodo facoltativo include entrambe le date, in ora italiana.
       I duplicati per codice stazione, data, durata e Leq vengono ignorati.
       AutoCommit: errori e annullamenti possono lasciare scritture parziali.
     enabled: true
@@ -240,13 +240,31 @@ procedures:
     retention_days: 7
     parameter_schema:
       type: object
-      required: [database, airport, file, station]
+      required: [database, airport]
+      anyOf:
+        - required: [imports]
+        - required: [file, station]
       dependencies:
         date_from: [date_to]
         date_to: [date_from]
       properties:
         database: *runway_database
         airport: *runway_airport
+        imports:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [file, station]
+            dependencies:
+              date_from: [date_to]
+              date_to: [date_from]
+            properties:
+              file: {type: string, minLength: 1}
+              station: {type: string, pattern: '^[1-9][0-9]*:[0-9]+$'}
+              date_from: {type: string, format: date, pattern: '^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}$'}
+              date_to: {type: string, format: date, pattern: '^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}$'}
         file: {type: string, minLength: 1}
         station: {type: string, pattern: '^[1-9][0-9]*:[0-9]+$'}
         date_from: {type: string, format: date, pattern: '^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}$'}

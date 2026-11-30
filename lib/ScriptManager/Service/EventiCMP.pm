@@ -82,29 +82,56 @@ sub files ($self) {
     return [sort { $a->{name} cmp $b->{name} } @files];
 }
 
-sub preview ($self, $database, $airport, $choice = undef) {
+sub preview ($self, $database, $airport) {
     my $files = $self->files;
     my $db = $self->connect($database);
     my $stations = $self->stations($db, $airport);
     $db->disconnect;
     ScriptManager::Exception->throw('stations_missing', 'Nessuna stazione disponibile per questo aeroporto')
         unless @$stations;
-    my $preview = {files => $files, stations => $stations};
-    if (defined $choice && length $choice) {
-        my ($selected) = grep { $_->{name} . ':' . $_->{sha256} eq $choice } @$files;
-        if ($selected) {
-            $preview->{selected_file} = $choice;
-            my $target = join ':', lc($ENV{MYSQL_HOST}), 0 + ($ENV{MYSQL_PORT} // 3306), $database;
-            my $remembered = $self->repo->eventi_station_default($airport, $target, $selected->{name});
-            if (defined $remembered) {
-                my ($id, $code) = $remembered =~ /\A([1-9]\d*):(\d+)\z/;
-                my @matching = grep { defined $_->{c_cab} && $_->{c_cab} eq ($code // '') } @$stations;
-                $preview->{remembered_station} = $remembered
-                    if defined $id && @matching == 1 && $matching[0]{row_id} == $id;
-            }
-        }
+    my $target = join ':', lc($ENV{MYSQL_HOST}), 0 + ($ENV{MYSQL_PORT} // 3306), $database;
+    my $defaults = $self->repo->eventi_station_defaults($airport, $target);
+    for my $file (@$files) {
+        my $remembered = $defaults->{$file->{name}};
+        next unless defined $remembered;
+        my ($id, $code) = $remembered =~ /\A([1-9]\d*):(\d+)\z/;
+        my @matching = grep { defined $_->{c_cab} && $_->{c_cab} eq ($code // '') } @$stations;
+        $file->{remembered_station} = $remembered
+            if defined $id && @matching == 1 && $matching[0]{row_id} == $id;
     }
-    return $preview;
+    return {files => $files, stations => $stations};
+}
+
+sub form_input ($self, $form, $input) {
+    my @imports;
+    for my $index (@{$form->every_param('selected_file')}) {
+        unless ($index =~ /\A(?:0|[1-9]\d{0,5})\z/) {
+            push @imports, {};
+            next;
+        }
+        my $entry = {file => $form->param("file_$index") // '',
+            station => $form->param("station_$index") // ''};
+        if (defined $form->param("filter_$index")) {
+            $entry->{date_from} = $form->param("date_from_$index") // '';
+            $entry->{date_to} = $form->param("date_to_$index") // '';
+        }
+        push @imports, $entry;
+    }
+    $input->{imports} = \@imports;
+    delete @{$input}{qw(file station date_from date_to)};
+    return $input;
+}
+
+sub imports ($self, $params) {
+    if (exists $params->{imports}) {
+        ScriptManager::Exception->throw('invalid_associations', 'Parametri di importazione incompatibili')
+            if grep { exists $params->{$_} } qw(file station date_from date_to);
+        ScriptManager::Exception->throw('invalid_associations', 'Selezionare almeno un file TXT')
+            unless ref $params->{imports} eq 'ARRAY' && @{$params->{imports}};
+        return $params->{imports};
+    }
+    return [{map { exists $params->{$_} ? ($_ => $params->{$_}) : () }
+        qw(file station date_from date_to)}];
 }
 
 sub read_events ($self, $name, $expected_sha, $detailed = 0) {
@@ -193,14 +220,23 @@ sub read_events ($self, $name, $expected_sha, $detailed = 0) {
 }
 
 sub prepare_import ($self, $params, $ctx = undef) {
-    ScriptManager::Service::ValidationWindow->validate_params($params);
+    my $imports = $self->imports($params);
     my $files = $self->files;
-    my ($name, $hash) = ($params->{file} // '') =~ /\A(.+):([a-f0-9]{64})\z/s;
-    ScriptManager::Exception->throw('invalid_txt_file', 'Selezionare un file TXT valido')
-        unless defined $name;
-    my ($selected) = grep { $_->{name} eq $name } @$files;
-    ScriptManager::Exception->throw('txt_changed', "Il file TXT selezionato e cambiato o non e piu disponibile: ripetere la ricerca")
-        unless $selected && $selected->{sha256} eq $hash;
+    my %available = map { $_->{name} => $_->{sha256} } @$files;
+    my (@selected, %seen);
+    for my $entry (@$imports) {
+        ScriptManager::Exception->throw('invalid_associations', 'Associazione file non valida')
+            unless ref $entry eq 'HASH';
+        ScriptManager::Service::ValidationWindow->validate_params($entry);
+        my ($name, $hash) = ($entry->{file} // '') =~ /\A(.+):([a-f0-9]{64})\z/s;
+        ScriptManager::Exception->throw('invalid_txt_file', 'Selezionare un file TXT valido')
+            unless defined $name;
+        ScriptManager::Exception->throw('invalid_associations', "File selezionato piu volte: $name")
+            if $seen{$name}++;
+        ScriptManager::Exception->throw('txt_changed', "Il file TXT $name e cambiato o non e piu disponibile: ripetere la ricerca")
+            unless exists $available{$name} && $available{$name} eq $hash;
+        push @selected, {entry => $entry, name => $name, sha256 => $hash};
+    }
 
     $ctx->progress(0, 'Verifica file e stazioni') if $ctx;
     my $db = $self->connect($params->{database});
@@ -210,31 +246,34 @@ sub prepare_import ($self, $params, $ctx = undef) {
         my %allowed = map { $_->{row_id} => $_ } @$allowed;
         my %codes;
         $codes{$_->{c_cab}}++ for grep { defined $_->{c_cab} } @$allowed;
-        $ctx->check_cancel if $ctx;
-        my ($id, $expected_code) = ($params->{station} // '') =~ /\A([1-9]\d*):(\d+)\z/;
-        ScriptManager::Exception->throw('invalid_associations', "Stazione non valida per $name")
-            unless defined $id && $allowed{$id};
-        my $code = $allowed{$id}{c_cab};
-        ScriptManager::Exception->throw('invalid_associations',
-            "Codice c_cab cambiato, mancante, non valido o ambiguo per la stazione $allowed{$id}{nome}")
-            unless defined $code && $code =~ /\A\d+\z/ && $code <= 2147483647
-            && $code eq $expected_code && $codes{$code} == 1;
-        my $events = $self->read_events($name, $hash, 1);
-        my $read = @$events;
-        my @within = grep {
-            my $date = substr($_->{values}[0], 0, 10);
-            !defined $params->{date_from} || ($date ge $params->{date_from} && $date le $params->{date_to});
-        } @$events;
-        push @input, {name => $name, sha256 => $hash, station => $code,
-            station_id => $id, station_name => $allowed{$id}{nome}, events => \@within};
-        if ($ctx) {
-            my $period = defined $params->{date_from}
-                ? "$params->{date_from} - $params->{date_to}" : 'tutte le date';
-            $ctx->log(info => "$name: $read eventi letti, " . scalar(@within)
-                . " nel periodo $period, "
-                . ($read - @within) . " fuori periodo; stazione $allowed{$id}{nome} (c_cab $code)");
-            $ctx->log(warning => 'Nessun evento nel periodo selezionato') unless @within;
-            $ctx->progress(25, 'Verifica file TXT');
+        for my $i (0 .. $#selected) {
+            $ctx->check_cancel if $ctx;
+            my ($entry, $name, $hash) = @{$selected[$i]}{qw(entry name sha256)};
+            my ($id, $expected_code) = ($entry->{station} // '') =~ /\A([1-9]\d*):(\d+)\z/;
+            ScriptManager::Exception->throw('invalid_associations', "Stazione non valida per $name")
+                unless defined $id && $allowed{$id};
+            my $code = $allowed{$id}{c_cab};
+            ScriptManager::Exception->throw('invalid_associations',
+                "Codice c_cab cambiato, mancante, non valido o ambiguo per la stazione $allowed{$id}{nome}")
+                unless defined $code && $code =~ /\A\d+\z/ && $code <= 2147483647
+                && $code eq $expected_code && $codes{$code} == 1;
+            my $events = $self->read_events($name, $hash, 1);
+            my $read = @$events;
+            my @within = grep {
+                my $date = substr($_->{values}[0], 0, 10);
+                !defined $entry->{date_from} || ($date ge $entry->{date_from} && $date le $entry->{date_to});
+            } @$events;
+            push @input, {name => $name, sha256 => $hash, station => $code,
+                station_id => $id, station_name => $allowed{$id}{nome}, events => \@within};
+            if ($ctx) {
+                my $period = defined $entry->{date_from}
+                    ? "$entry->{date_from} - $entry->{date_to}" : 'tutte le date';
+                $ctx->log(info => "$name: $read eventi letti, " . scalar(@within)
+                    . " nel periodo $period, "
+                    . ($read - @within) . " fuori periodo; stazione $allowed{$id}{nome} (c_cab $code)");
+                $ctx->log(warning => "$name: Nessun evento nel periodo selezionato") unless @within;
+                $ctx->progress(int(25 * ($i + 1) / @selected), 'Verifica file TXT');
+            }
         }
         1;
     };
@@ -270,9 +309,13 @@ sub calibration_review ($self, $params, $input) {
         }
     }
     my $strings = sub ($values) { return [map { sprintf '%s', $_ // '' } @$values] };
+    my $identity = exists $params->{imports}
+        ? [$strings->([$ENV{MYSQL_HOST} // '', $ENV{MYSQL_PORT} // 3306, @{$params}{qw(database airport)}]),
+            [map { $strings->([@{$_}{qw(file station date_from date_to)}]) } @{$params->{imports}}]]
+        : [$strings->([$ENV{MYSQL_HOST} // '', $ENV{MYSQL_PORT} // 3306,
+            @{$params}{qw(database airport file station date_from date_to)}])];
     my $fingerprint = sha256_hex(encode_json([
-        $strings->([$ENV{MYSQL_HOST} // '', $ENV{MYSQL_PORT} // 3306,
-            @{$params}{qw(database airport file station date_from date_to)}]),
+        @$identity,
         [map {
             [$strings->([@{$_}{qw(id file sha256 station station_id station_name line)}]),
                 $strings->($_->{values}), $strings->($_->{source})]

@@ -17,7 +17,8 @@ sub run ($self, $ctx, $params) {
             if !$candidates{$id} || $excluded{$id}++;
     }
     ScriptManager::Exception->throw('calibration_review_required', 'Esaminare i sospetti di calibrazione prima dell importazione')
-        if @{$review->{candidates}} && ($params->{review_hash} // '') ne $review->{fingerprint};
+        if (@{$review->{candidates}} || defined $params->{review_hash})
+        && ($params->{review_hash} // '') ne $review->{fingerprint};
 
     my $indexes = $db->selectall_arrayref(
         'SELECT INDEX_NAME, COLUMN_NAME, SEQ_IN_INDEX, SUB_PART FROM information_schema.STATISTICS '

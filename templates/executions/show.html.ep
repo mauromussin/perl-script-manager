@@ -33,7 +33,8 @@
   <dt>Parametri</dt>
   <dd>
 % for my $k (sort keys %{$execution->{parameters}}) {
-    <div><strong><%= $k %></strong>: <%= ref $execution->{parameters}{$k} eq 'ARRAY' ? join(', ', @{$execution->{parameters}{$k}}) : $execution->{parameters}{$k} %></div>
+%   my $value = $execution->{parameters}{$k};
+    <div><strong><%= $k %></strong>: <%= ref $value eq 'ARRAY' ? (grep(ref, @$value) ? Mojo::JSON::to_json($value) : join(', ', @$value)) : $value %></div>
 % }
   </dd>
 </dl>

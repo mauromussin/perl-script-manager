@@ -423,9 +423,9 @@ sub correlation_defaults ($self, $airport, $server_prefix) {
     return \%defaults;
 }
 
-sub eventi_station_default ($self, $airport, $target, $name) {
-    my $row = $self->pg->db->query(q{
-        select a.station
+sub eventi_station_defaults ($self, $airport, $target) {
+    my $rows = $self->pg->db->query(q{
+        select distinct on (a.name) a.name, a.station
         from executions e
         join procedures p on p.id = e.procedure_id
         cross join lateral (
@@ -438,14 +438,22 @@ sub eventi_station_default ($self, $airport, $target, $name) {
             join jsonb_array_elements_text(case when jsonb_typeof(e.parameters->'stations') = 'array'
                 then e.parameters->'stations' else '[]'::jsonb end) with ordinality as s(value, pos)
                 on s.pos = f.pos
+            union all
+            select left(i.value->>'file', -65), i.value->>'station'
+            from jsonb_array_elements(case when jsonb_typeof(e.parameters->'imports') = 'array'
+                then e.parameters->'imports' else '[]'::jsonb end) as i(value)
+            where right(i.value->>'file', 65) ~ '^:[a-f0-9]{64}$'
         ) a
         where p.code = ? and e.status = ? and e.queue_target = ?
-          and e.parameters->>'airport' = ? and a.name = ?
+          and e.parameters->>'airport' = ? and a.name is not null
           and a.station ~ '^[1-9][0-9]*:[0-9]+$'
-        order by e.finished_at desc, e.id desc
-        limit 1
-    }, 'carica_eventi_cmp', 'completed', $target, $airport, $name)->hash;
-    return $row ? $row->{station} : undef;
+        order by a.name, e.finished_at desc, e.id desc
+    }, 'carica_eventi_cmp', 'completed', $target, $airport)->hashes->to_array;
+    return {map { $_->{name} => $_->{station} } @$rows};
+}
+
+sub eventi_station_default ($self, $airport, $target, $name) {
+    return $self->eventi_station_defaults($airport, $target)->{$name};
 }
 
 # ---- events --------------------------------------------------------------
