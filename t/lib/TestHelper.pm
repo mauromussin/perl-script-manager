@@ -27,7 +27,14 @@ sub config (%o) {
     };
 }
 
-sub mojo (%o) { return Test::Mojo->new('ScriptManager', config(%o)) }
+sub mojo (%o) {
+    my $t = Test::Mojo->new('ScriptManager', config(%o));
+    $t->ua->on(start => sub ($ua, $tx) {
+        $tx->req->headers->header('Remote-User' => 'test-user')
+            unless defined $tx->req->headers->header('Remote-User');
+    });
+    return $t;
+}
 
 END {
     if (@schemas) {

@@ -50,13 +50,12 @@ dall'ambiente del processo. Il servizio Compose `app` la imposta a `/perl`;
 il valore in `.env` è usato solo negli avvii in cui la variabile viene passata
 direttamente all'ambiente del processo.
 
-**Accesso LAN senza login:** consentito solo su rete fidata, come scelta
-esplicita di questo deployment. Chi raggiunge la porta puo avviare procedure
-e leggere risultati. Non esporre la porta su Internet o reti non fidate;
-limitare i client tramite firewall/rete. Per tornare al solo accesso locale,
-usare `127.0.0.1:3080:3000` nella pubblicazione del servizio `app`.
-Su Windows verificare il profilo firewall attivo: se blocca la porta, consentire
-TCP 3080 soltanto alle reti/client autorizzati, non disabilitare il firewall.
+L'autenticazione è gestita da Caddy/Authelia: Caddy deve inoltrare l'header
+`Remote-User`; l'applicazione lo registra come richiedente dell'esecuzione.
+Il nuovo storico non registra l'indirizzo IP, che dietro il proxy identificherebbe
+il proxy stesso; eventuali valori storici restano nel database ma non sono più
+mostrati. La porta host `3080` dell'app deve essere raggiungibile solo dal proxy
+o da una rete fidata, per evitare di aggirare l'autenticazione.
 
 ### Cartella delle tracce radar
 

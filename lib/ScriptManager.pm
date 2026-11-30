@@ -101,9 +101,18 @@ sub startup ($self) {
     });
     my $build_info = _build_info($self->home->child('build-info'));
     $self->helper(build_info        => sub ($c) { $build_info });
-    # Authentication is not defined yet (see docs, section 20).
-    $self->helper(current_user => sub ($c) { 'anonymous' });
-    $self->helper(client_ip    => sub ($c) { $c->tx->remote_address });
+    $self->helper(current_user => sub ($c) {
+        my $user = $c->req->headers->header('Remote-User') // '';
+        $user =~ s/\A\s+|\s+\z//g;
+        return length $user ? $user : undef;
+    });
+    $self->helper(authenticated_user => sub ($c) {
+        my $user = $c->current_user;
+        return $user if defined $user;
+        $c->app->log->error('Header Remote-User assente: impossibile attribuire la richiesta');
+        $c->render(text => 'Identità utente non disponibile', status => 401);
+        return;
+    });
     $self->helper(is_final     => sub ($c, $status) { scalar grep { $_ eq $status } qw(completed failed cancelled timed_out) });
 
     $self->hook(before_dispatch => sub ($c) {

@@ -573,7 +573,7 @@ Il modello definitivo dovrà essere formalizzato tramite migrazioni. Le entità 
 - `id` UUID;
 - `procedure_id`;
 - `minion_job_id`;
-- `requested_by`;
+- `requested_by`, valorizzato dall'header `Remote-User` inoltrato dal proxy fidato;
 - `status`;
 - `parameters` opportunamente filtrati;
 - `progress`;
@@ -1016,7 +1016,7 @@ La prima versione è accettabile quando:
 Prima della configurazione di produzione devono essere definite:
 
 - numero e tipologia degli utenti;
-- necessità di autenticazione;
+- eventuali attributi Authelia da registrare oltre a `Remote-User`;
 - ruoli e autorizzazioni;
 - ambiente di distribuzione;
 - accesso dalla sola macchina locale o dalla rete;

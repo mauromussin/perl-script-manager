@@ -68,6 +68,11 @@ services:
       APP_BASE_PATH: "/perl"
     ports:
       - "0.0.0.0:3080:3000"
+    networks:
+      default:
+      portal-backend:
+        aliases:
+          - perl-app
 
   worker:
     <<: *production-app
@@ -154,3 +159,8 @@ services:
 volumes:
   app_pgdata:
   app_data:
+
+networks:
+  default:
+  portal-backend:
+    external: true

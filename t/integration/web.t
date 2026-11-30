@@ -3,6 +3,7 @@ use Test::More;
 use FindBin;
 use lib "$FindBin::Bin/../lib";
 use TestHelper;
+use Test::Mojo;
 
 plan skip_all => 'TEST_ONLINE non impostata' unless TestHelper::online();
 
@@ -42,21 +43,33 @@ subtest 'form validation' => sub {
     $t->post_ok('/procedures/test_sum/run' => form => {a => 1, b => 2})->status_is(403, 'CSRF required');
 };
 
+subtest 'execution requires authenticated user identity' => sub {
+    my $unauthenticated = Test::Mojo->new('ScriptManager', TestHelper::config());
+    $unauthenticated->get_ok('/procedures/test_sum')->status_is(200);
+    my $token = $unauthenticated->tx->res->dom->at('input[name=csrf_token]')->attr('value');
+    $unauthenticated->post_ok('/procedures/test_sum/run' => form =>
+    {csrf_token => $token, a => 1, b => 2})
+    ->status_is(401)->content_like(qr/Identità utente non disponibile/);
+    is scalar @{$unauthenticated->app->repo->list_executions(limit => 10)}, 0,
+    'nessuna esecuzione attribuita ad anonymous';
+};
+
 my $location;
 subtest 'start and follow an execution' => sub {
     $t->get_ok('/procedures/test_sum');
-    $t->post_ok('/procedures/test_sum/run' => form => {csrf_token => csrf(), a => 1, b => 2})
+    $t->post_ok('/procedures/test_sum/run' => {'Remote-User' => 'authelia-user'} => form =>
+        {csrf_token => csrf(), a => 1, b => 2})
         ->status_is(302);
     $location = $t->tx->res->headers->location;
     $t->get_ok($location)->status_is(200)->content_like(qr/completed/)->content_like(qr/sum=3/);
+    my $execution = $t->app->repo->get_execution(substr($location, -36));
+    is $execution->{requested_by}, 'authelia-user', 'utente Authelia registrato come richiedente';
+    ok !defined $execution->{requested_ip}, 'IP interno non registrato';
     $t->get_ok('/executions')->status_is(200)->content_like(qr/Somma di prova/);
     $t->get_ok('/executions?status=failed')->status_is(200)
         ->text_is('tbody tr td', 'Nessuna esecuzione trovata.');
-    my $ip = $t->app->repo->get_execution(substr($location, -36))->{requested_ip};
-    like $ip, qr/\A127\.0\.0\.1\z|\A::1\z/, 'IP del client registrato';
-    $t->get_ok("/executions?ip=$ip")->status_is(200)->content_like(qr/Somma di prova/);
-    $t->get_ok('/executions?ip=203.0.113.9')->status_is(200)
-        ->text_is('tbody tr td', 'Nessuna esecuzione trovata.');
+    $t->get_ok('/executions')->status_is(200)->element_exists_not('input[name=ip]')
+        ->content_unlike(qr/<th>IP<\/th>/);
     $t->get_ok('/executions')->element_exists_not('input[name=user]');
 };
 
@@ -93,11 +106,12 @@ subtest 're-run prefills the form with a new record' => sub {
 
 subtest 'JSON API' => sub {
     $t->get_ok('/api/procedures')->status_is(200)->json_has('/procedures/0/code');
-    $t->post_ok('/api/procedures/test_sum/executions' => json => {a => 4, b => 5})
+    $t->post_ok('/api/procedures/test_sum/executions' => {'Remote-User' => 'authelia-api'} => json => {a => 4, b => 5})
         ->status_is(201)->json_has('/id');
     my $id = $t->tx->res->json->{id};
     $t->get_ok("/api/executions/$id")->status_is(200)
-        ->json_is('/status' => 'completed')->json_is('/summary' => 'sum=9')->json_hasnt('/minion_job_id');
+        ->json_is('/status' => 'completed')->json_is('/summary' => 'sum=9')
+        ->json_is('/requested_by' => 'authelia-api')->json_hasnt('/requested_ip')->json_hasnt('/minion_job_id');
     $t->post_ok('/api/procedures/test_sum/executions' => json => {a => 'zzz'})->status_is(422)->json_has('/errors/0');
     $t->post_ok('/api/procedures/test_sum/executions' => form => {a => 1})->status_is(400);
     $t->post_ok('/api/procedures/nope/executions' => json => {})->status_is(404);
