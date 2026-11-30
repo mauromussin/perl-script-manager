@@ -36,14 +36,18 @@ sub exercise_base_path ($t, $base_path) {
     $t->get_ok('/')->status_is(200);
     my $dom = $t->tx->res->dom;
     my $catalog_url = $dom->at('a.brand')->attr('href');
+    my $procedure_url = $dom->at('nav a')->attr('href');
     my $executions_url = $dom->at('nav a[href$="executions"]')->attr('href');
     my $stylesheet_url = $dom->at('link[rel=stylesheet]')->attr('href');
-    is $catalog_url, $base_path eq '/' ? '/' : $base_path, 'link catalogo';
+    my $expected_catalog_url = $base_path eq '/' ? '/' : "$base_path/";
+    is $catalog_url, $expected_catalog_url, 'link brand alla route catalogo';
+    is $procedure_url, $expected_catalog_url, 'link Procedure alla route catalogo';
     is $executions_url, $base_path . ($base_path eq '/' ? 'executions' : '/executions'), 'link navigazione';
     is $stylesheet_url, $base_path . ($base_path eq '/' ? 'style.css' : '/style.css'), 'URL CSS';
     unlike $t->tx->res->body, qr{\Q$base_path$base_path\E}, 'nessun prefisso duplicato'
         if $base_path ne '/';
 
+    $t->get_ok(strip_base_path($base_path, $catalog_url))->status_is(200);
     $t->get_ok(strip_base_path($base_path, $executions_url))->status_is(200);
     $t->get_ok(strip_base_path($base_path, $stylesheet_url))->status_is(200)
         ->header_like('Content-Type' => qr{text/css});

@@ -96,7 +96,7 @@ sub startup ($self) {
         my $path = $url->path->to_string;
         $path = "/$path" unless $path =~ m{\A/};
         return $url if $path eq $base_path || index($path, "$base_path/") == 0;
-        $url->path($path eq '/' ? $base_path : $base_path . $path);
+        $url->path($path eq '/' ? "$base_path/" : $base_path . $path);
         return $url;
     });
     my $build_info = _build_info($self->home->child('build-info'));
