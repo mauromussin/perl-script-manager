@@ -55,14 +55,16 @@ $files = $service->files;
 my $events = $service->read_events($files->[0]{name}, $files->[0]{sha256}, 1);
 my $input = [{name => $files->[0]{name}, sha256 => $files->[0]{sha256},
     station => 227, station_id => 1, station_name => 'Prima', events => $events}];
-my $params = {database => 'radar', airport => 'LIMC', files => [$files->[0]{name}],
-    hashes => [$files->[0]{sha256}], stations => ['1:227']};
+my $params = {database => 'radar', airport => 'LIMC', file => "$files->[0]{name}:$files->[0]{sha256}",
+    station => '1:227', date_from => '2025-05-25', date_to => '2025-05-25'};
 my $review = $service->calibration_review($params, $input);
 is_deeply [map { $_->{id} } @{$review->{candidates}}], ['0:4', '0:5'],
     'estremi LMax inclusi e durata arrotondata strettamente superiore a 10';
 is $review->{candidates}[0]{original}{duration}, '10.50', 'durata originale conservata';
 is $review->{candidates}[0]{interpreted}{duration}, 11, 'durata arrotondata conservata';
 is $review->{fingerprint}, $service->calibration_review($params, $input)->{fingerprint}, 'revisione riproducibile';
+isnt $review->{fingerprint}, $service->calibration_review(
+    {%$params, date_to => '2025-05-26'}, $input)->{fingerprint}, 'revisione vincolata al periodo';
 $input->[0]{station_name} = 'Altra';
 isnt $review->{fingerprint}, $service->calibration_review($params, $input)->{fingerprint}, 'revisione vincolata alla stazione';
 

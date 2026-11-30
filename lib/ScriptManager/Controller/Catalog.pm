@@ -27,6 +27,7 @@ sub show ($c) {
     if ($proc->{code} eq 'carica_eventi_cmp') {
         $values->{database} //= $c->param('database');
         $values->{airport} //= $c->param('airport');
+        $values->{file} //= $c->param('file');
         return render_eventi($c, $proc, $values, []);
     }
     if ($proc->{code} eq 'correla_eventi_cmp') {
@@ -139,7 +140,8 @@ sub render_eventi ($c, $proc, $values, $errors) {
     my $preview;
     if (defined $values->{database} && length $values->{database}
         && defined $values->{airport} && length $values->{airport}) {
-        $preview = eval { ScriptManager::Service::EventiCMP->new->preview(@$values{qw(database airport)}) };
+        $preview = eval { ScriptManager::Service::EventiCMP->new(repo => $c->repo)
+            ->preview(@$values{qw(database airport file)}) };
         if (my $error = $@) {
             if (ScriptManager::Exception->caught($error)) {
                 push @$errors, {path => '', message => $error->message};
@@ -148,6 +150,7 @@ sub render_eventi ($c, $proc, $values, $errors) {
                 push @$errors, {path => '', message => 'Impossibile preparare l importazione; consultare i log applicativi'};
             }
         }
+        $values->{station} //= $preview->{remembered_station} if $preview;
     }
     return $c->render('catalog/eventi', procedure => $proc, values => $values,
         preview => $preview, errors => $errors, status => @$errors ? 422 : 200);

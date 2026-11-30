@@ -24,37 +24,48 @@
   <button type="submit">Cerca file e stazioni</button>
 </form>
 % if ($preview) {
-<p>Associare ogni file a una stazione; sono incluse anche quelle senza aeroporto collegato.
-  Tutti i file elencati saranno importati. Se un file cambia, ripetere la ricerca.</p>
+<p>Selezionare un file e la stazione a cui appartiene. Se il file cambia, ripetere la ricerca.</p>
+<form method="get" action="<%= url_for 'procedure', code => $procedure->{code} %>">
+  <input type="hidden" name="database" value="<%= $values->{database} %>">
+  <input type="hidden" name="airport" value="<%= $values->{airport} %>">
+  <label for="eventi-file">File TXT</label>
+  <select id="eventi-file" name="file" required>
+    <option value="">Seleziona file</option>
+% for my $file (@{$preview->{files}}) {
+%   my $value = $file->{name} . ':' . $file->{sha256};
+    <option value="<%= $value %>"<%= ($values->{file} // '') eq $value ? ' selected' : '' %>><%= $file->{name} %></option>
+% }
+  </select>
+  <button type="submit">Seleziona file</button>
+</form>
+% if (defined $values->{file} && !$preview->{selected_file}) {
+<p class="alert" role="alert">Il file selezionato non e piu disponibile o e cambiato: selezionarlo nuovamente.</p>
+% }
+% if ($preview->{selected_file}) {
+<p>Il file viene verificato interamente: anche righe non valide fuori periodo bloccano l'importazione.
+  Sono incluse anche le stazioni senza aeroporto collegato.</p>
+% if ($preview->{remembered_station}) {
+<p>Stazione precompilata dall'ultima importazione completata per questo file; verificare l'associazione.</p>
+% }
 <form method="post" action="<%= url_for 'procedure_run', code => $procedure->{code} %>">
   <%= csrf_field %>
   <input type="hidden" name="database" value="<%= $values->{database} %>">
   <input type="hidden" name="airport" value="<%= $values->{airport} %>">
-  <table>
-    <thead><tr><th scope="col">File TXT</th><th scope="col">Stazione</th></tr></thead>
-    <tbody>
-% for my $i (0 .. $#{$preview->{files}}) {
-%   my $file = $preview->{files}[$i];
-%   my $previous = ref $values->{files} eq 'ARRAY' && ref $values->{stations} eq 'ARRAY'
-%       && ($values->{files}[$i] // '') eq $file->{name} ? ($values->{stations}[$i] // '') : '';
-    <tr>
-      <td><%= $file->{name} %>
-        <input type="hidden" name="files" value="<%= $file->{name} %>">
-        <input type="hidden" name="hashes" value="<%= $file->{sha256} %>">
-      </td>
-      <td>
-        <select name="stations" required aria-label="Stazione per <%= $file->{name} %>">
-          <option value="">Seleziona stazione</option>
+  <input type="hidden" name="file" value="<%= $preview->{selected_file} %>">
+  <label for="eventi-station">Stazione</label>
+  <select id="eventi-station" name="station" required>
+    <option value="">Seleziona stazione</option>
 %   for my $station (@{$preview->{stations}}) {
 %     my $station_value = $station->{row_id} . ':' . ($station->{c_cab} // '');
-          <option value="<%= $station_value %>"<%= $previous eq $station_value ? ' selected' : '' %><%= defined $station->{c_cab} ? '' : ' disabled' %>><%= $station->{nome} %> (codice <%= $station->{c_cab} // 'mancante' %><%= defined $station->{aeroporto} ? '' : ', aeroporto non associato' %>)</option>
+    <option value="<%= $station_value %>"<%= ($values->{station} // '') eq $station_value ? ' selected' : '' %><%= defined $station->{c_cab} ? '' : ' disabled' %>><%= $station->{nome} %> (codice <%= $station->{c_cab} // 'mancante' %><%= defined $station->{aeroporto} ? '' : ', aeroporto non associato' %>)</option>
 %   }
-        </select>
-      </td>
-    </tr>
-% }
-    </tbody>
-  </table>
-  <p><button type="submit">Importa tutti i file</button></p>
+  </select>
+  <p>Per importare tutte le date lasciare entrambi i campi vuoti; altrimenti specificare l'intero periodo.</p>
+  <label for="eventi-date-from">Dal giorno (incluso, facoltativo)</label>
+  <input id="eventi-date-from" type="date" name="date_from" value="<%= $values->{date_from} // '' %>">
+  <label for="eventi-date-to">Al giorno (incluso, facoltativo)</label>
+  <input id="eventi-date-to" type="date" name="date_to" value="<%= $values->{date_to} // '' %>">
+  <p><button type="submit">Verifica e importa</button></p>
 </form>
+% }
 % }

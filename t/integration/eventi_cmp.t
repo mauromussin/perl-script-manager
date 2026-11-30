@@ -55,8 +55,8 @@ $file->spew("Titolo\n$header\n"
     . "2025-05-25 11:55:44;45;43;2;69.9;71.1;87.5;87.4;75.3;34\n");
 my $command = ScriptManager::Command::CaricaEventiCMP->new;
 my $files = $command->eventi->files;
-my $params = {database => $schema, airport => 'LIMC', files => [$files->[0]{name}],
-    hashes => [$files->[0]{sha256}], stations => ['1:227']};
+my $params = {database => $schema, airport => 'LIMC', file => "$files->[0]{name}:$files->[0]{sha256}",
+    station => '1:227', date_from => '2025-05-25', date_to => '2025-05-25'};
 
 my $stations = $command->eventi->stations($db, 'LIMC');
 is_deeply [sort map { $_->{row_id} } @$stations], [1, 3], 'solo aeroporto scelto e stazioni senza aeroporto';
@@ -78,48 +78,96 @@ for my $unique (1, 0) {
     like $result->{message}, qr/inseriti: 0; duplicati ignorati: 2/, 'riesecuzione idempotente';
     is $db->selectrow_array('SELECT COUNT(*) FROM st_eventi_cmp'), 1, 'nessun duplicato dopo riesecuzione';
 
-    eval { $command->run($ctx, {%$params, stations => ['2:228']}) };
+    eval { $command->run($ctx, {%$params, station => '2:228'}) };
     ok(ScriptManager::Exception->caught($@, 'invalid_associations'), 'altra localita rifiutata');
     $file->spew($file->slurp . "\n");
     eval { $command->run($ctx, $params) };
     ok(ScriptManager::Exception->caught($@, 'txt_changed'), 'cambio del file rifiutato prima delle scritture');
     is $db->selectrow_array('SELECT COUNT(*) FROM st_eventi_cmp'), 1, 'nessuna scrittura dopo errore';
     $files = $command->eventi->files;
-    $params->{hashes} = [$files->[0]{sha256}];
+    $params->{file} = "$files->[0]{name}:$files->[0]{sha256}";
 }
 
 my $second = $dir->child('b.txt');
 $second->spew("Titolo\n$header\n2025-02-30 11:55:44;45;43;1;69.9;70.1;86.5;86.4;74.3;34\n");
 $files = $command->eventi->files;
-my $both = {database => $schema, airport => 'LIMC',
-    files => [map { $_->{name} } @$files], hashes => [map { $_->{sha256} } @$files], stations => ['1:227', '3:229']};
-eval { $command->run(EventiTestContext->new, $both) };
-ok(ScriptManager::Exception->caught($@, 'txt_format'), 'secondo file invalido blocca tutte le scritture');
-is $db->selectrow_array('SELECT COUNT(*) FROM st_eventi_cmp'), 1, 'nessuna scrittura prima della verifica completa';
+my $other = {%$params, file => "$files->[1]{name}:$files->[1]{sha256}", station => '3:229'};
+my $result = $command->run(EventiTestContext->new, $params);
+like $result->{message}, qr/inseriti: 0; duplicati ignorati: 2/, 'file non selezionato invalido non viene importato';
+eval { $command->run(EventiTestContext->new, $other) };
+ok(ScriptManager::Exception->caught($@, 'txt_format'), 'file selezionato invalido blocca le scritture');
+is $db->selectrow_array('SELECT COUNT(*) FROM st_eventi_cmp'), 1, 'nessuna scrittura prima della verifica del file';
 $second->spew("Titolo\n$header\n2025-05-25 11:55:44;45;43;1;69.9;70.1;86.5;86.4;74.3;34\n");
 $files = $command->eventi->files;
-$both->{hashes} = [map { $_->{sha256} } @$files];
-my $result = $command->run(EventiTestContext->new, $both);
-like $result->{message}, qr/inseriti: 1; duplicati ignorati: 2/, 'importa tutti i file con associazioni distinte';
+$other->{file} = "$files->[1]{name}:$files->[1]{sha256}";
+$result = $command->run(EventiTestContext->new, $other);
+like $result->{message}, qr/inseriti: 1; duplicati ignorati: 0/, 'importa solo il file e la stazione selezionati';
 is $db->selectrow_array('SELECT COUNT(*) FROM st_eventi_cmp WHERE id_centralina_cmp = 229'), 1,
     'evento importato con c_cab della stazione senza aeroporto';
 $db->do('UPDATE anagrafica.stazioni SET c_cab=225 WHERE row_id=1');
-eval { $command->run(EventiTestContext->new, $both) };
+eval { $command->run(EventiTestContext->new, $params) };
 ok(ScriptManager::Exception->caught($@, 'invalid_associations'), 'codice c_cab modificato dopo la scelta rifiutato');
 $db->do('UPDATE anagrafica.stazioni SET c_cab=227 WHERE row_id=1');
 $db->do("INSERT INTO anagrafica.stazioni VALUES (4,1,227,'Codice duplicato')");
-eval { $command->run(EventiTestContext->new, $both) };
+eval { $command->run(EventiTestContext->new, $params) };
 ok(ScriptManager::Exception->caught($@, 'invalid_associations'), 'codice c_cab ambiguo rifiutato');
 is $db->selectrow_array('SELECT COUNT(*) FROM st_eventi_cmp'), 2, 'nessuna scrittura con codice ambiguo';
 
 $db->do('DELETE FROM anagrafica.stazioni WHERE row_id=4');
+$second->spew("Titolo\n$header\n"
+    . "2025-05-24 23:59:59;11;9;1;90;91;100;101;114;40\n"
+    . "2025-05-25 00:00:00;11;9;2;90;91;100;101;112;40\n"
+    . "2025-05-26 23:59:59;11;9;3;90;91;100;101;112;40\n"
+    . "2025-05-27 00:00:00;11;9;4;90;91;100;101;114;40\n");
+$files = $command->eventi->files;
+$other->{file} = "$files->[1]{name}:$files->[1]{sha256}";
+$other->{date_to} = '2025-05-26';
+my $period_ctx = EventiTestContext->new;
+$result = $command->run($period_ctx, $other);
+like $result->{message}, qr/inseriti: 2; duplicati ignorati: 0; esclusi: 0/,
+    'estremi inclusi, sospetti fuori periodo non richiedono revisione';
+is $db->selectrow_array("SELECT COUNT(*) FROM st_eventi_cmp WHERE id_centralina_cmp=229 "
+    . "AND Data_ora IN ('2025-05-25 00:00:00', '2025-05-26 23:59:59')"), 2, 'importa entrambi gli estremi';
+is $db->selectrow_array("SELECT COUNT(*) FROM st_eventi_cmp WHERE id_centralina_cmp=229 "
+    . "AND Data_ora IN ('2025-05-24 23:59:59', '2025-05-27 00:00:00')"), 0, 'eventi fuori periodo ignorati';
+ok scalar(grep { $_->[1] =~ /4 eventi letti, 2 nel periodo .* 2 fuori periodo/ } @{$period_ctx->logs}),
+    'conteggio eventi fuori periodo nel log';
+my %all = %$other;
+delete @all{qw(date_from date_to)};
+my ($all_db, $all_input) = $command->eventi->prepare_import(\%all);
+is scalar(@{$all_input->[0]{events}}), 4, 'senza date si considerano tutti gli eventi';
+my $all_review = $command->eventi->calibration_review(\%all, $all_input);
+$all_db->disconnect;
+is_deeply [map { $_->{id} } @{$all_review->{candidates}}], ['0:3', '0:6'],
+    'senza date anche i sospetti fuori dal precedente periodo richiedono revisione';
+eval { $command->run(EventiTestContext->new, \%all) };
+ok(ScriptManager::Exception->caught($@, 'calibration_review_required'), 'importazione completa non aggira la revisione');
+eval { $command->run(EventiTestContext->new, {%all, date_from => '2025-05-25'}) };
+ok(ScriptManager::Exception->caught($@, 'invalid_date_range'), 'una sola data rifiutata');
+my $empty_ctx = EventiTestContext->new;
+$result = $command->run($empty_ctx, {%$other, date_from => '2025-06-01', date_to => '2025-06-01'});
+like $result->{message}, qr/inseriti: 0; duplicati ignorati: 0; esclusi: 0/, 'periodo senza eventi non scrive';
+ok scalar(grep { $_->[0] eq 'warning' && $_->[1] =~ /Nessun evento nel periodo/ } @{$empty_ctx->logs}),
+    'periodo vuoto segnalato';
+eval { $command->run(EventiTestContext->new, {%$other, date_from => '2025-05-27', date_to => '2025-05-25'}) };
+ok(ScriptManager::Exception->caught($@, 'invalid_date_range'), 'periodo invertito rifiutato');
+eval { $command->run(EventiTestContext->new, {%$other, date_from => '2025-02-30'}) };
+ok(ScriptManager::Exception->caught($@, 'invalid_date_range'), 'data inesistente rifiutata');
+$second->spew("Titolo\n$header\n"
+    . "2025-05-24 23:59:59;11;9;1;*;91;100;101;114;40\n"
+    . "2025-05-25 00:00:00;11;9;2;90;91;100;101;112;40\n");
+$files = $command->eventi->files;
+$other->{file} = "$files->[1]{name}:$files->[1]{sha256}";
+eval { $command->run(EventiTestContext->new, $other) };
+ok(ScriptManager::Exception->caught($@, 'txt_format'), 'riga invalida fuori periodo blocca la verifica del file');
+is $db->selectrow_array('SELECT COUNT(*) FROM st_eventi_cmp'), 4, 'nessuna scrittura dopo errore fuori periodo';
 $second->remove;
 $file->spew("Titolo\n$header\n"
     . "2025-05-25 11:55:01;10.5;9;1;90;91;100;101;113;40\n"
     . "2025-05-25 11:55:02;11;9;2;90;91;100;101;115;41\n"
     . "2025-05-25 11:55:03;11;9;3;90;91;100;101;112;42\n");
 $files = $command->eventi->files;
-$params->{hashes} = [$files->[0]{sha256}];
+$params->{file} = "$files->[0]{name}:$files->[0]{sha256}";
 for my $unique (1, 0) {
     $db->do('DROP TABLE IF EXISTS st_eventi_cmp');
     $db->do('CREATE TABLE st_eventi_cmp (row_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, '
@@ -139,6 +187,8 @@ for my $unique (1, 0) {
     my $approved = {%$params, review_hash => $review->{fingerprint}, exclusions => ['0:3']};
     eval { $command->run($ctx, {%$approved, review_hash => 'a' x 64}) };
     ok(ScriptManager::Exception->caught($@, 'calibration_review_required'), 'revisione non corrispondente rifiutata');
+    eval { $command->run($ctx, {%$approved, date_to => '2025-05-26'}) };
+    ok(ScriptManager::Exception->caught($@, 'calibration_review_required'), 'cambio periodo richiede nuova revisione');
     eval { $command->run($ctx, {%$approved, exclusions => ['0:5']}) };
     ok(ScriptManager::Exception->caught($@, 'invalid_calibration_review'), 'evento ordinario non escludibile');
     my $result = $command->run($ctx, $approved);
@@ -186,10 +236,10 @@ SKIP: {
     subtest 'revisione web e worker sullo stesso input' => sub {
         $db->do('DELETE FROM st_eventi_cmp');
         my $t = TestHelper::mojo();
-        $t->get_ok("/procedures/carica_eventi_cmp?database=$schema&airport=LIMC")->status_is(200);
+        $t->get_ok("/procedures/carica_eventi_cmp?database=$schema&airport=LIMC&file=a.txt%3A$files->[0]{sha256}")->status_is(200);
         my $token = $t->tx->res->dom->at('input[name=csrf_token]')->attr('value');
         my %form = (csrf_token => $token, database => $schema, airport => 'LIMC',
-            files => [$files->[0]{name}], hashes => [$files->[0]{sha256}], stations => ['1:227']);
+            file => "$files->[0]{name}:$files->[0]{sha256}", station => '1:227');
         $t->post_ok('/procedures/carica_eventi_cmp/run' => form => \%form)->status_is(200)
             ->element_exists('input[name=exclusions][value="0:3"]')
             ->element_exists('input[name=exclusions][value="0:4"]');
@@ -202,6 +252,7 @@ SKIP: {
         $t->app->execution_service->execute($id);
         my $execution = $t->app->repo->get_execution($id);
         is $execution->{status}, 'completed', 'worker completa la richiesta approvata';
+        ok !exists $execution->{parameters}{date_from}, 'date assenti: importazione completa predefinita';
         is $db->selectrow_array('SELECT COUNT(*) FROM st_eventi_cmp'), 2,
             'worker esclude solo il sospetto selezionato';
         my ($event) = grep { ($_->{metadata}{operation} // '') eq 'calibration_excluded' }

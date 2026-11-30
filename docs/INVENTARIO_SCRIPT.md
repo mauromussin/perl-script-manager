@@ -741,7 +741,7 @@ procedure eseguibili dell'applicazione.
   nuova implementazione in `t/unit/eventi_cmp.t` e `t/integration/eventi_cmp.t`.
 - Destinazione: `ScriptManager::Command::CaricaEventiCMP` e
   `ScriptManager::Service::EventiCMP`.
-- Differenze approvate: importazione di tutti i TXT, associazione esplicita a
+- Differenze approvate: selezione esplicita di un TXT, associazione a
   stazioni dell'aeroporto o senza aeroporto, e orari gia italiani. L'uso di
   `stazioni.c_cab` e coerente con le query di correlazione legacy. Accettato
   anche il formato osservato con titolo, intestazione e data/ora su ogni riga.
@@ -755,6 +755,11 @@ procedure eseguibili dell'applicazione.
   Solo le esclusioni selezionate sono saltate e registrate come ERROR con
   metadati JSONB; gli altri eventi seguono il normale flusso. Il criterio non
   prova che l'evento sia una calibrazione e non modifica dati gia importati.
+- La procedura integrata importa un solo file selezionato, per una sola stazione
+  e tutte le date per default; il periodo facoltativo ha date incluse e gli
+  eventi esterni non partecipano alla revisione delle calibrazioni. L'ultima
+  associazione completata e proposta per lo stesso percorso, server, database
+  e aeroporto, dopo verifica della stazione.
 
 ## 14-correla_eventi_cmp
 

@@ -62,10 +62,24 @@ Per cambiarla impostare `FILE_OUT_ROOT` in `.env`.
 La procedura 12 cerca ricorsivamente tutti i file `.txt` in `E:\FILE_TXT`,
 montata in sola lettura come `/app/var/input-txt` su app e worker, anche in
 sviluppo. La cartella deve esistere; `FILE_TXT_ROOT` in `.env` ne cambia il
-percorso sull'host. Dopo la ricerca scegliere una stazione per ogni file:
-sono disponibili quelle dell'aeroporto e quelle senza aeroporto associato.
+percorso sull'host. Dopo la ricerca selezionare un solo TXT e la stazione a cui
+appartiene: sono disponibili le stazioni dell'aeroporto e quelle senza aeroporto
+associato. La stazione viene precompilata dall'ultima importazione completata
+per lo stesso percorso relativo, server, database e aeroporto, anche se il
+contenuto del file cambia; l'associazione e ricavata dallo storico delle
+esecuzioni. Verificare sempre l'associazione proposta.
 Il codice `c_cab` della stazione viene salvato in `id_centralina_cmp`.
-La ricerca va ripetuta se l'elenco o il contenuto dei file cambia.
+Per default sono importati tutti gli eventi; compilando entrambe le date si
+importano solo quelli nel periodo, estremi inclusi, in ora italiana.
+Gli eventi fuori periodo non vengono importati ne revisionati
+per calibrazioni; il log riporta i conteggi. L'intero file selezionato viene
+validato prima del filtro: anche una riga non valida fuori periodo blocca
+l'importazione. La ricerca va ripetuta se il file selezionato cambia.
+Per le chiamate API, `file` contiene il percorso relativo seguito da `:` e
+dall'hash SHA-256; `station` contiene `row_id:c_cab`, mentre `date_from` e
+`date_to` sono date facoltative `YYYY-MM-DD`, entrambe presenti o entrambe
+assenti. Le richieste accodate con il precedente formato multi-file non sono compatibili e devono essere
+reinviate con i nuovi parametri.
 
 I TXT devono avere intestazione delle dieci colonne previste e data/ora italiana
 in ogni riga oppure il formato legacy con data, ora iniziale e secondi trascorsi.
@@ -86,7 +100,7 @@ evento `ERROR` non bloccante con dati e motivazione nei metadati JSONB.
 I dettagli sono consultabili nel log dell'esecuzione e, anche oltre gli ultimi
 25 eventi mostrati nella pagina, tramite `GET /api/executions/<id>`.
 Le esclusioni non rimuovono eventi gia presenti o correlazioni preesistenti.
-Se file o associazioni cambiano dopo la revisione, occorre ripeterla.
+Se file, stazione o periodo cambiano dopo la revisione, occorre ripeterla.
 La revisione e le esclusioni sono disponibili solo dall'interfaccia web: una
 richiesta API senza revisione viene fermata dal worker se trova sospetti.
 

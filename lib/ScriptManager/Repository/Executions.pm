@@ -423,6 +423,31 @@ sub correlation_defaults ($self, $airport, $server_prefix) {
     return \%defaults;
 }
 
+sub eventi_station_default ($self, $airport, $target, $name) {
+    my $row = $self->pg->db->query(q{
+        select a.station
+        from executions e
+        join procedures p on p.id = e.procedure_id
+        cross join lateral (
+            select left(e.parameters->>'file', -65) as name, e.parameters->>'station' as station
+            where right(e.parameters->>'file', 65) ~ '^:[a-f0-9]{64}$'
+            union all
+            select f.value, s.value
+            from jsonb_array_elements_text(case when jsonb_typeof(e.parameters->'files') = 'array'
+                then e.parameters->'files' else '[]'::jsonb end) with ordinality as f(value, pos)
+            join jsonb_array_elements_text(case when jsonb_typeof(e.parameters->'stations') = 'array'
+                then e.parameters->'stations' else '[]'::jsonb end) with ordinality as s(value, pos)
+                on s.pos = f.pos
+        ) a
+        where p.code = ? and e.status = ? and e.queue_target = ?
+          and e.parameters->>'airport' = ? and a.name = ?
+          and a.station ~ '^[1-9][0-9]*:[0-9]+$'
+        order by e.finished_at desc, e.id desc
+        limit 1
+    }, 'carica_eventi_cmp', 'completed', $target, $airport, $name)->hash;
+    return $row ? $row->{station} : undef;
+}
+
 # ---- events --------------------------------------------------------------
 
 sub add_event ($self, $id, $level, $message, %o) {
