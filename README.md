@@ -49,6 +49,9 @@ lasciando invariate le route interne. L'applicazione legge la variabile
 dall'ambiente del processo. Il servizio Compose `app` la imposta a `/perl`;
 il valore in `.env` è usato solo negli avvii in cui la variabile viene passata
 direttamente all'ambiente del processo.
+Link, azioni dei form (incluse le conferme dei duplicati e la ripetizione senza
+timeout) e redirect mantengono questo prefisso. I test in
+`t/integration/base_path.t` verificano il formato degli URL con e senza prefisso.
 
 L'autenticazione è gestita da Caddy/Authelia: Caddy deve inoltrare l'header
 `Remote-User`; l'applicazione lo registra come richiedente dell'esecuzione.

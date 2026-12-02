@@ -12,7 +12,7 @@
     Non attiva la sovrascrittura: restano valide le opzioni gia selezionate.
     File e dati esterni potrebbero essere cambiati.</p>
 </div>
-<form method="post" action="<%= $c->req->url->path->to_string %>">
+<form method="post" action="<%= app_url($c->req->url->path->to_string) %>">
   <%= csrf_field %>
 % my $properties = $procedure->{parameter_schema}{properties} // {};
 % for my $name (@{$form->names}) {
